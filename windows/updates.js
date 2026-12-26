@@ -6,6 +6,63 @@
   Object.defineProperty(navigator, 'standalone', {value: true});
   if (location.pathname !== '/' && location.pathname !== '/index.html') return;
   const installed = '__HARMONY_VERSION__';
+
+  // Only a yes/no answer leaves this document. Keep presence flags, never
+  // a second copy of a message, address book, password or invitation.
+  function watchDrafts() {
+    const pending = new Set();
+    const active = () => document.querySelector('#people .person.active[data-id]')?.dataset.id;
+    let sending = 0, uncertain = false, invite = /^#invite=[a-f0-9]{64}$/i.test(location.hash);
+    function changed() {
+      const id = active(), dirty = !!document.getElementById('draft')?.value;
+      if (id) {
+        if (dirty) pending.add(id);
+        else pending.delete(id);
+      } else if (dirty) {
+        // A filtered contact list can hide the active conversation.
+        uncertain = true;
+      }
+    }
+    window.addEventListener('harmony-check-drafts', event => {
+      if (pending.size || sending || uncertain ||
+          (invite && document.querySelector('#gate:not([hidden])'))) event.preventDefault();
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+      const draft = document.getElementById('draft');
+      const form = document.getElementById('compose');
+      if (!draft || !form) return;
+      draft.addEventListener('input',changed);
+      document.addEventListener('click',event => {
+        if (event.target.closest?.('#emojis button')) changed();
+      });
+      document.addEventListener('submit',event => {
+        if (event.target.id === 'signin' && document.querySelector('#signin #link')) invite = true;
+        if (event.target === form) changed();
+      });
+      // A DM submit clears the composer before the server acknowledges it.
+      // Observe that request's completion without reading its body, headers
+      // or response content. Return the original promise, even on failure.
+      const send = window.fetch;
+      window.fetch = function(...args) {
+        const result = Reflect.apply(send,this,args);
+        if (args[0] === '/api/messages' && args[1]?.method === 'POST') {
+          const id = active();
+          ++sending;
+          const finished = ok => {
+            --sending;
+            if (!ok) {
+              if (id) pending.add(id);
+              else uncertain = true;
+            }
+          };
+          result.then(response => finished(response.ok),() => finished(false));
+        }
+        return result;
+      };
+    },{once:true});
+  }
+  watchDrafts();
+
   const fetchFile = fetch.bind(window);
   const state = {busy: false, owner: null};
   const title = 'Check for updates';
@@ -66,7 +123,7 @@
     if (!modal) return;
     const key = 'harmony.windows.callMotion.v1';
     const modes = ['system','on','fade','off'];
-    let mode = 'system';
+    let mode = '__HARMONY_DEFAULT_MOTION__' === 'on' ? 'on' : 'system';
     try {
       const saved = localStorage.getItem(key);
       if (modes.includes(saved)) mode = saved;
@@ -278,7 +335,8 @@
       if (state.busy || refresh.hidden) return;
       if (document.querySelector('#stage:not([hidden])'))
         return note('Finish the call before refreshing Harmony.');
-      if (document.querySelector('#draft')?.value || document.querySelector('#lobby-draft')?.value)
+      if (!window.dispatchEvent(new Event('harmony-check-drafts',{cancelable:true})) ||
+          document.querySelector('#draft')?.value || document.querySelector('#lobby-draft')?.value)
         return note('Send or save your draft before refreshing Harmony.');
       if (document.querySelector('dialog[open], #gate:not([hidden]) #signin .hint, #gate:not([hidden]) input:not(:placeholder-shown)'))
         return note('Finish the open form before refreshing Harmony.');
@@ -301,7 +359,7 @@
           refresh.hidden=false;
           show('check-ready','Web app update available','Save unsent drafts and finish calls and transfers before refreshing. You may need to unlock Harmony again.');
         } else {
-          show('current','Web app is up to date','This page matches your Harmony server. Windows app updates are manual.');
+          show('current','Web app is up to date','This page matches your server. For Windows releases, open Servers and choose Desktop releases on GitHub.');
         }
       } catch {
         show('warning','Couldn’t check the web app','Check your connection to your Harmony server and try again.');

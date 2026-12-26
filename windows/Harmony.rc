@@ -19,7 +19,8 @@ BEGIN
  BEGIN
   BLOCK "040904b0"
   BEGIN
-   VALUE "FileDescription", "Harmony for self-hosted servers\0"
+   VALUE "CompanyName", "^jUjU software\0"
+   VALUE "FileDescription", "Harmony\0"
    VALUE "FileVersion", HARMONY_FILE_VERSION
    VALUE "InternalName", "Harmony\0"
    VALUE "OriginalFilename", "Harmony.exe\0"

@@ -1,8 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)]
-    [string]$ServerUrl,
+    [string]$ServerUrl = 'https://harmony.yandleyick.com',
     [string]$OutputPath = 'Harmony-unsigned.exe',
     [string]$WebView2Sdk = (Join-Path $env:USERPROFILE '.nuget\packages\microsoft.web.webview2\1.0.4314.35'),
     [string]$VisualStudio,
@@ -46,7 +45,7 @@ function ConvertTo-HarmonyOrigin([string]$Address) {
 }
 
 $origin = ConvertTo-HarmonyOrigin $ServerUrl
-# Keep profiles, taskbar grouping and the single-instance lock separate by origin.
+# Keep the original home profile and one instance per configured distribution.
 $sha = [Security.Cryptography.SHA256]::Create()
 try {
     $digest = $sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($origin))

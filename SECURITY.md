@@ -2,6 +2,12 @@
 
 Harmony is designed for small groups whose members trust their server operator. Private installations require individual invitations by default. On an open server anyone can register until the account limit is reached. Other members can see your profile and receive new lobby posts. Public registration has no identity checks. A display name alone is not proof of identity. It has **not had an independent security audit**. A password reset cannot recover a lost encryption key. Use a long, unique passphrase and keep it safe.
 
+## Using more than one server
+
+Each server supplies the web code that handles sign-in and encryption. Verify the address with the operator before entering a password. In the Windows app, use **Servers → Show full address** and choose a different password for each server. Display names are local labels anyone can choose. Only add servers you trust.
+
+Harmony Desktop stores the server names, addresses and current selection in a local file. The list excludes invitation fragments. Each server has a separate WebView2 data folder for its cookies, permissions, cached files and settings. Protect your Windows account and those folders. **Remove from list** only removes a shortcut. Sign out on that server first if you want to end its session.
+
 ## What is protected
 
 | Content | How Harmony handles it |

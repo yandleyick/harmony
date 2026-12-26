@@ -9,7 +9,7 @@ Start with a clean checkout and disposable accounts. Use an empty data directory
 | `main.go`, `store.go` and root Go files | HTTP and WebSocket server, embedded web client, bbolt database, account permissions, file storage and maintenance |
 | `web/` | Browser UI, encryption, media processing, WebRTC and the service worker |
 | `driveapi/` | Optional Drive file storage |
-| `windows/` | Server-specific x64 WebView2 client |
+| `windows/` | Windows x64 WebView2 client with a local server switcher |
 | `deploy/` | HTTPS and authenticated calls for a single public host |
 | `tests/` | JavaScript unit tests and local browser integration tests |
 | `scripts/release.py` | Offline server packaging after Go dependencies are available |
@@ -51,7 +51,7 @@ Use Python 3.10+ and a clean checkout. The script reads the version from `main.g
 python3 scripts/release.py --out dist
 ```
 
-For one build, use `python3 scripts/release.py --target linux-amd64 --out dist-linux`. On Windows, use `py -3` in place of `python3`. Keep all files under `web/` public because they are embedded in the server. Review the archive contents and notices before publishing. The [Windows desktop client](windows/README.md) is a separate build with a specific origin.
+For one build, use `python3 scripts/release.py --target linux-amd64 --out dist-linux`. On Windows, use `py -3` in place of `python3`. Keep all files under `web/` public because they are embedded in the server. Review the archive contents and notices before publishing. The [Windows desktop client](windows/README.md) has its own version and build. See [desktop checks and packaging](windows/README.md#tests-and-packaging) for the server list, draft protection and Windows ZIP.
 
 To check downloaded archives on Linux, put the checksum file and all six archives together and run `sha256sum -c SHA256SUMS.txt`. To check just one download on Windows, run `Get-FileHash .\harmony-1.1.0-windows-amd64.zip -Algorithm SHA256` and compare the hex digest with the matching line. A matching checksum checks the download against that manifest. It does not establish publisher identity.
 

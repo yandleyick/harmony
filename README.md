@@ -2,7 +2,7 @@
 
 **Lightweight chat, calls and screen sharing for small groups.** Join a community from your browser or run your own server. One executable includes the web app. Each host controls its own accounts, keys, invitations and storage.
 
-**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Try the demo](https://yandleyick.com/harmony/?via=github-harmony#demo) · [Set up a cloud server](#run-harmony-on-a-cloud-server) · [Download 1.1.0](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
+**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Try the demo](https://yandleyick.com/harmony/?via=github-harmony#demo) · [Download for Windows](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.0/Harmony-Desktop-1.7.0-Windows-x64.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.1.0](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
 *Inspired by ChrisTitus and Alec Fitzpatrick.*
 
@@ -11,6 +11,14 @@
 **Harmony Main has room for the first 40 member accounts.** The [signup page](https://harmony.yandleyick.com/#join) shows availability. Pick a display name and a unique password to enter the lobby. Existing members can sign in when registration is full or paused. No download or personal invitation is needed.
 
 Everyone on Main can see your name and profile. The encrypted lobby includes everyone who is a member when a post is sent. Use a DM for a private conversation. Main has 5 GiB of shared upload space. Independent hosts set their own storage limits.
+
+## Switch servers on Windows
+
+[Harmony Desktop 1.7.0](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.0) opens on **Harmony Main**. Extract the Windows x64 ZIP and open `Harmony.exe`. Choose **+ Add server**, paste a trusted Harmony address or invite, check the address, then choose **Save & open**. The bar at the top lets you switch servers. **Servers** shows the full list.
+
+Your list stays on this PC. Each server has its own account, sign-in and local data. Only one server is open at a time. Finish calls and transfers and send any drafts before switching. You may need your password to unlock a server when you return.
+
+The Windows app is unsigned and uses Microsoft Edge WebView2. [Check the download, see keyboard shortcuts or build your own copy](windows/README.md). You can also [use Harmony in your browser](https://harmony.yandleyick.com/).
 
 ## Features
 
@@ -85,7 +93,7 @@ go build -mod=readonly -trimpath -o harmony .
 ./harmony
 ```
 
-The browser client, fonts and noise filter are bundled into the server. Running it requires no separate database, JavaScript build step or cloud account. The [optional Windows app](windows/README.md) builds against the server address you choose. You can also install the web app from your browser.
+The browser client, fonts and noise filter are bundled into the server. Running it requires no separate database, JavaScript build step or cloud account. The [Windows app](windows/README.md) can save up to 64 servers, including your starting server. You can also install the web app from your browser.
 
 ## Before sharing sensitive information
 
