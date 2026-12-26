@@ -2,7 +2,7 @@
 
 **Lightweight chat, calls and screen sharing for small groups.** Join a community from your browser or run your own server. One executable includes the web app. Each host controls its own accounts, keys, invitations and storage.
 
-**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Try the demo](https://yandleyick.com/harmony/?via=github-harmony#demo) · [Download for Windows](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.0/Harmony-Desktop-1.7.0-Windows-x64.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.1.0](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
+**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Download for Windows](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/Harmony-Desktop-1.7.1-Windows-x64.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.1.0](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
 *Inspired by ChrisTitus and Alec Fitzpatrick.*
 
@@ -14,11 +14,13 @@ Everyone on Main can see your name and profile. The encrypted lobby includes eve
 
 ## Switch servers on Windows
 
-[Harmony Desktop 1.7.0](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.0) opens on **Harmony Main**. Extract the Windows x64 ZIP and open `Harmony.exe`. Choose **+ Add server**, paste a trusted Harmony address or invite, check the address, then choose **Save & open**. The bar at the top lets you switch servers. **Servers** shows the full list.
+[Harmony Desktop 1.7.1](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) opens on **Harmony Main** and uses Microsoft Edge WebView2. The Windows x64 ZIP contains a timestamped executable signed by **^jUjU software (self-signed)**. Windows may warn that the publisher is unverified. Keep Windows protections on. If you see a warning, [use Harmony in your browser](https://harmony.yandleyick.com/).
+
+Check the ZIP against the [published SHA-256 checksum](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/SHA256SUMS.txt) before extracting it. Open `Harmony.exe`, choose **+ Add server**, paste a trusted Harmony address or invite, check the address, then choose **Save & open**. The bar at the top lets you switch servers. **Servers** shows the full list.
 
 Your list stays on this PC. Each server has its own account, sign-in and local data. Only one server is open at a time. Finish calls and transfers and send any drafts before switching. You may need your password to unlock a server when you return.
 
-The Windows app is unsigned and uses Microsoft Edge WebView2. [Check the download, see keyboard shortcuts or build your own copy](windows/README.md). You can also [use Harmony in your browser](https://harmony.yandleyick.com/).
+[Verify the signature, see keyboard shortcuts or build your own copy](windows/README.md).
 
 ## Features
 
@@ -66,7 +68,7 @@ Open signup starts immediately and disables personal invitations. It requires a 
 
 Choose **Invite a friend** to try a second account in a different browser profile on this computer. Press **Ctrl+C** in the terminal to stop. Start from the same folder next time to keep using the same `data` directory.
 
-**These downloads are unsigned.** Check your archive against `SHA256SUMS.txt` on the release page. If your operating system blocks an unsigned executable, you can [build it from source](#build-from-source).
+**The server downloads are unsigned.** Check your archive against `SHA256SUMS.txt` on the release page. If your operating system blocks an unsigned executable, you can [build it from source](#build-from-source).
 
 The local setup works on one computer. To connect people over the internet, start a separate [cloud installation](#run-harmony-on-a-cloud-server) or follow the [manual Docker instructions](https://github.com/yandleyick/harmony/blob/v1.1.0/deploy/README.md#invite-people-over-the-internet). There is no central account across Harmony servers.
 

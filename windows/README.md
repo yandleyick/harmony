@@ -1,10 +1,30 @@
-# Harmony Desktop 1.7.0 for Windows
+# Harmony Desktop 1.7.1 for Windows
 
-[Download the x64 ZIP](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.0/Harmony-Desktop-1.7.0-Windows-x64.zip) · [Checksums](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.0/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.0) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
+[Download the x64 ZIP](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/Harmony-Desktop-1.7.1-Windows-x64.zip) · [SHA-256 checksum](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
 
-Extract the ZIP and open `Harmony.exe` on a Windows x64 PC with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Harmony runs as your Windows user. It opens one server at a time and loads that server’s chat and call interface.
+The official ZIP contains `Harmony.exe` signed by **^jUjU software (self-signed)** with a timestamp. **Windows may warn that the publisher is unverified.** The developer certificate does not establish a trusted Windows publisher. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
 
-The executable is unsigned. To check the download, compare the output of `Get-FileHash .\Harmony-Desktop-1.7.0-Windows-x64.zip` with the published SHA-256. This checks the file against the release. Windows publisher verification is separate. If Windows warns you, keep its protections on. You can also [open Harmony Main in a browser](https://harmony.yandleyick.com/).
+For the desktop measurements and Windows counter source, see the [benchmark guide](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
+
+## Check your download
+
+In PowerShell, run this command in the folder containing the ZIP. Compare the hash with the [published SHA-256 checksum](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/SHA256SUMS.txt). If it differs, stop and discard the download.
+
+```powershell
+(Get-FileHash .\Harmony-Desktop-1.7.1-Windows-x64.zip -Algorithm SHA256).Hash
+```
+
+Extract the matching ZIP. Harmony runs as your Windows user on a Windows x64 PC with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Open `Harmony.exe` to load the selected server’s chat and call interface.
+
+### Optional offline signature check
+
+To verify the executable before opening it, use PowerShell 7.4 or newer. Run this command in the [Windows folder of the 1.7.1 source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows). Replace `.\Harmony.exe` with the path to the extracted executable on a local fixed drive.
+
+```powershell
+pwsh -NoProfile -File .\Verify-Harmony.ps1 -Signed .\Harmony.exe
+```
+
+A `PASS` means the embedded signature matches the executable and the expected developer certificate, and the RFC 3161 timestamp matches the signature. The certificate’s SHA-256 fingerprint is `e1b2310b78ba69f1d557e58c57caab9a545f71e361c504e9f332a69bf8a2945c`. The [verifier](https://github.com/yandleyick/harmony/blob/desktop-v1.7.1/windows/ReleaseCheck.cs) works offline. It does not check certificate chain trust, revocation or Windows reputation. It makes no changes to your trust settings.
 
 ## Add your first server
 
@@ -58,12 +78,18 @@ An open server can accept members before its owner claims the reserved account. 
 
 ## Tests and packaging
 
-From the repository root, run `node --test windows/tests/drafts.mjs` with Node 22 or newer. To check the list, names, URLs, invites and profile identifiers, open an x64 Native Tools prompt in `windows\tests`, run the `cl` command in [ServerStoreTests.cpp](https://github.com/yandleyick/harmony/blob/desktop-v1.7.0/windows/tests/ServerStoreTests.cpp), then run `ServerStoreTests.exe`. These tests use synthetic data.
+From the repository root, run `node --test windows/tests/drafts.mjs` with Node 22 or newer. To check the list, names, URLs, invites and profile identifiers, open an x64 Native Tools prompt in `windows\tests`, run the `cl` command in [ServerStoreTests.cpp](https://github.com/yandleyick/harmony/blob/desktop-v1.7.1/windows/tests/ServerStoreTests.cpp), then run `ServerStoreTests.exe`. These tests use synthetic data.
 
-For a standard release, run this from the `windows` directory after building the default executable. Use Python 3.10 or newer and a new output directory.
+To package the default unsigned build, run this from the `windows` directory. Use Python 3.10 or newer and a new output directory.
 
 ```powershell
 py -3 package.py .\Harmony.exe --out ..\dist-desktop
 ```
 
-The package includes only the executable, quick start, MIT license and WebView2 notices. Check the release ZIP and its SHA-256 before publication.
+For an official release, the maintainer runs this command on the already signed and timestamped executable. PowerShell 7.4 or newer must be available as `pwsh`.
+
+```powershell
+py -3 package.py .\Harmony.exe --developer-signed --out ..\dist-desktop-signed
+```
+
+The flag runs the offline verifier and requires the expected developer certificate, valid signature, timestamp and an exact match between the verified file and the packaged bytes. It does not sign anything. Both modes include only the executable, quick start, MIT license and WebView2 notices in the ZIP. The packager writes `SHA256SUMS.txt` alongside it.
