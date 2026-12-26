@@ -4,7 +4,7 @@ import {noiseControl,wireNoiseControl} from './noise-controls.js'
 import {refreshSpeakers} from './speaking.js'
 
 export function mountCalls({config,user,select,send,connected,region,busy,startGroup,update,directory=()=>api('me')}){
- let state={phase:'idle'},ring,tick,mini=false,ctrlKey=''
+ let state={phase:'idle'},ring,tick,mini=false,ctrlKey='',routeLabel=''
  const wrap=$('#stage')
  const engine=createCalls({
   selfId:config.me.id, relayOnly:config.relayOnly, send,
@@ -31,6 +31,7 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   wrap.querySelectorAll('video').forEach(v=>v.srcObject=null)
   wrap.replaceChildren()
   ctrlKey=''
+  routeLabel=''
   document.body.classList.remove('calling')
  }
  function setup(peerId){
@@ -79,9 +80,9 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
  }
  function visibility(){
   watchClock()
-  if(!document.hidden&&state.phase!=='idle'){
+  if(state.phase!=='idle'){
    display(state)
-   engine.sample()
+   if(!document.hidden)engine.sample()
   }
  }
  document.addEventListener('visibilitychange',visibility)
@@ -116,8 +117,10 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   }
   wrap.hidden=false
   $('#screen').hidden=!picture||mini
-  for(const [el,stream] of [[$('#picture'),picture],[$('#inset'),both?next.localScreen:null]]){
-   if(el.srcObject!==stream){el.muted=true;el.srcObject=stream||null;if(stream)el.play().catch(()=>{})}
+  // Release only the compositor's copy. Audio and outgoing video continue.
+  const visible=!document.hidden&&!mini
+  for(const [el,stream] of [[$('#picture'),visible?picture||null:null],[$('#inset'),visible&&both?next.localScreen:null]]){
+   if(el.srcObject!==stream){el.muted=true;el.srcObject=stream;if(stream)el.play().catch(()=>{})}
   }
   $('#inset').hidden=!both
   if(document.hidden)return
@@ -126,7 +129,8 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   $('#volume input').value=next.shareVolume
   $('#who').textContent=p.name
   duration()
-  $('#route span').innerHTML=icon('signal',16)+esc(next.relay===true?next.region+' relay':next.relay===false?'Direct':config.relayOnly?next.region:config.region)
+  const route=next.relay===true?next.region+' relay':next.relay===false?'Direct':config.relayOnly?next.region:config.region
+  if(route!==routeLabel){$('#route span').innerHTML=icon('signal',16)+esc(route);routeLabel=route}
   $('#route small').textContent=next.rtt==null?'Voice call':Math.round(next.rtt)+' ms RTT'
   const key=JSON.stringify([next.phase,next.muted,next.deafened,next.sharing,next.micPending,next.picking,!!picture,mini])
   if(ctrlKey===key)return

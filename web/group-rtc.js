@@ -80,7 +80,8 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
     const { deafened, volume } = local();
     const presenting = room.presenter === p.id;
     p.voice.muted = deafened || p.muted;
-    voiceTrack(p.id, p.slots[0].receiver.track, p.voice.muted || p.deafened);
+    const receiver = p.slots[0].receiver;
+    voiceTrack(p.id, receiver.track, p.voice.muted || p.deafened, receiver);
     // A mute or share flag from the peer alone cannot grant the screen.
     p.slots[1].receiver.track.enabled = presenting;
     p.slots[2].receiver.track.enabled = presenting && p.hasSound;

@@ -1,7 +1,8 @@
 import {useCallAudio} from './audio-graph.js';
 
-// One analyser per voice track. Neither screen audio nor speaker levels go
-// through signaling. All level samples stay in the current tab.
+// Reuse incoming RTP voice levels where available. Local microphones and
+// receivers without levels use the existing Web Audio meter. No screen audio,
+// change to playout or signaling, or transmission of samples from this tab.
 const meters = new Map();
 let timer;
 export function refreshSpeakers() {
@@ -15,16 +16,70 @@ function reset(m) {
   m.hold = m.rise = 0;
   m.floor = .001;
 }
+function dispose(m) {
+  m.input?.disconnect();
+  m.analyser?.disconnect();
+  m.graph?.release();
+  m.input = m.analyser = m.graph = m.samples = null;
+}
+function attach(m) {
+  if (m.graph) return;
+  m.graph = useCallAudio();
+  const {context} = m.graph;
+  m.input = context.createMediaStreamSource(new MediaStream([m.track]));
+  m.analyser = context.createAnalyser();
+  m.analyser.fftSize = 2048;
+  m.samples = new Float32Array(m.analyser.fftSize);
+  m.input.connect(m.analyser);
+}
+function level(m, now) {
+  if (m.probe) {
+    let latest;
+    try {
+      for (const s of m.receiver.getSynchronizationSources()) {
+        // Synchronization sources can stay in the list for seconds after
+        // the last packet. Only consume recent samples on the same clock.
+        if (Number.isFinite(s.timestamp) && s.timestamp >= now - 160 && s.timestamp <= now + 5 &&
+            (!latest || s.timestamp > latest.timestamp)) latest = s;
+      }
+    } catch { m.probe = false; }
+    if (latest) {
+      const {timestamp, audioLevel} = latest;
+      if (Number.isFinite(audioLevel) && audioLevel >= 0 && audioLevel <= 1) {
+        // A 60 ms Opus packet may be seen twice by the 40 ms polling loop.
+        // One packet must not satisfy both attack samples or extend a hold.
+        if (timestamp <= m.lastPacket) return null;
+        if (m.graph) dispose(m);
+        m.lastPacket = timestamp;
+        return audioLevel;
+      }
+      // The receiver supplies packets but no usable audio-level extension.
+      // Choose the analyser once for this track instead of switching per poll.
+      m.probe = false;
+    }
+    // Empty or stale after live levels normally means Opus silence. Avoid
+    // opening a new audio graph between words. At startup allow a short
+    // interval for the first packet, then meter even if no source is reported.
+    if (m.probe && (Number.isFinite(m.lastPacket) || now < m.probeUntil)) return null;
+  }
+  attach(m);
+  const {samples} = m;
+  m.analyser.getFloatTimeDomainData(samples);
+  let power = 0;
+  for (let i = 0; i < samples.length; i++) power += samples[i] * samples[i];
+  return Math.sqrt(power / samples.length);
+}
 function measure(m, now) {
-  const {track, analyser, samples} = m;
-  if (m.silent || !track.enabled || track.muted || track.readyState === 'ended') {
+  if (!m.track.enabled || m.track.muted) {
     reset(m);
     return;
   }
-  analyser.getFloatTimeDomainData(samples);
-  let power = 0;
-  for (let i = 0; i < samples.length; i++) power += samples[i] * samples[i];
-  const rms = Math.sqrt(power / samples.length);
+  const rms = level(m, now);
+  if (rms === null) {
+    if (now - m.lastPacket > 160) m.rise = 0;
+    if (now > m.hold) m.on = false;
+    return;
+  }
   // A short attack rejects clicks, hysteresis and a short hold bridge syllables.
   // Track the quiet background slowly without chasing normal speech.
   const start = Math.max(.006, m.floor * 3.1);
@@ -40,74 +95,66 @@ function measure(m, now) {
 function sample() {
   let changed = false;
   const now = performance.now();
-  for (const m of meters.values()) {
+  for (const [id, m] of meters) {
+    if (m.track.readyState === 'ended') { forgetSpeaker(id); continue; }
+    if (m.silent) continue;
     const was = m.on;
-    measure(m, now);
+    try { measure(m, now); }
+    catch { forgetSpeaker(id); continue; } // Meter errors must never prevent calls.
     if (was !== m.on) changed = true;
   }
   if (changed) refreshSpeakers();
 }
 function schedule() {
   const doc = globalThis.document;
-  if (timer) { clearInterval(timer); timer = null; }
-  if (!meters.size) {
-    doc?.removeEventListener('visibilitychange', schedule);
-    return;
+  let awake = false, changed = false;
+  for (const [id, m] of meters) {
+    if (!doc?.hidden && !m.silent) {
+      try {
+        // Keep local AudioContext creation in the user gesture when possible.
+        if (!m.probe) attach(m);
+        awake = true;
+        continue;
+      } catch { meters.delete(id); }
+    }
+    changed ||= m.on;
+    reset(m);
+    // Only release the meter's reference. The optional microphone filter
+    // has its own reference to the shared graph and continues to run.
+    dispose(m);
   }
-  if (doc?.hidden) {
-    for (const m of meters.values()) reset(m);
-    refreshSpeakers();
-    return;
-  }
-  timer = setInterval(sample, 40);
-}
-function dispose(m) {
-  m.input?.disconnect();
-  m.analyser?.disconnect();
-  m.graph?.release();
+  if (awake && timer == null) timer = setInterval(sample, 40);
+  if (!awake && timer != null) { clearInterval(timer); timer = null; }
+  if (!meters.size) doc?.removeEventListener('visibilitychange', schedule);
+  if (changed) refreshSpeakers();
 }
 export function forgetSpeaker(id) {
   const m = meters.get(id);
   if (!m) return;
   meters.delete(id);
   dispose(m);
-  if (!meters.size) schedule();
+  schedule();
   if (m.on) refreshSpeakers();
 }
-export function voiceTrack(id, track, silent) {
+export function voiceTrack(id, track, silent, receiver) {
   if (!id) return;
   const prior = meters.get(id);
   if (!track || track.readyState === 'ended') { forgetSpeaker(id); return; }
-  if (prior?.track === track) {
+  if (prior?.track === track && prior.receiver === receiver) {
+    if (prior.silent === !!silent) return;
     prior.silent = !!silent;
-    if (silent) {
-      const was = prior.on;
-      reset(prior);
-      if (was) refreshSpeakers();
-    }
+    schedule();
     return;
   }
-  const m = {track, silent: !!silent};
+  const probe = receiver?.track === track && typeof receiver.getSynchronizationSources === 'function';
+  const m = {track, silent: !!silent, receiver, probe,
+    lastPacket: -Infinity, probeUntil: performance.now() + 120};
   reset(m);
-  try {
-    m.graph = useCallAudio();
-    const {context} = m.graph;
-    m.input = context.createMediaStreamSource(new MediaStream([track]));
-    m.analyser = context.createAnalyser();
-    m.analyser.fftSize = 2048;
-    m.samples = new Float32Array(m.analyser.fftSize);
-    m.input.connect(m.analyser);
-  } catch {
-    // A missing meter must never prevent the call or its audio.
-    dispose(m);
-    forgetSpeaker(id);
-    return;
-  }
-  if (prior) dispose(prior);
   meters.set(id, m);
-  if (prior?.on) refreshSpeakers();
   if (!prior && meters.size === 1) {
     globalThis.document?.addEventListener('visibilitychange', schedule);
-    schedule();
   }
+  schedule();
+  if (prior) dispose(prior);
+  if (prior?.on) refreshSpeakers();
 }

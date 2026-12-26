@@ -482,10 +482,13 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     if ((!picture || c.mini) && document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
     $('#screen').hidden = !picture || c.mini;
     const video = $('#picture');
-    if (video.srcObject !== (picture || null)) {
+    // A minimized window or collapsed preview doesn't need a compositor.
+    // The live track is still owned by the call, not this display element.
+    const preview = c.mini || document.hidden ? null : picture || null;
+    if (video.srcObject !== preview) {
       video.muted = true;
-      video.srcObject = picture || null;
-      if (picture) video.play().catch(() => {});
+      video.srcObject = preview;
+      if (preview) video.play().catch(() => {});
     }
     if (document.hidden) return;
     const peers = [...(c.mesh?.peers.values() || [])];
@@ -498,9 +501,16 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     $('#gc-listen').hidden = !peers.some(p => p.blocked);
     const relayed = config.relayOnly || peers.some(p => p.relay);
     const route = relayed ? (c.room?.region || region()) + ' relay' : 'Direct';
-    $('#route span').innerHTML = icon('signal',16) + esc(route);
-    $('#route small').textContent = c.session ?
+    if (route !== c.route) {
+      $('#route span').innerHTML = icon('signal',16) + esc(route);
+      c.route = route;
+    }
+    const status = c.session ?
       1 + peers.filter(p => p.status === 'Connected').length + ' connected' : 'Group call';
+    if (status !== c.statusLabel) {
+      $('#route small').textContent = status;
+      c.statusLabel = status;
+    }
     duration(c);
     members(c);
 
@@ -546,7 +556,8 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
   }
 
   function visibility() {
-    if (document.hidden || !active) return;
+    if (!active) return;
+    if (document.hidden) { display(active); return; }
     refresh();
     if (!active) return;
     display(active);

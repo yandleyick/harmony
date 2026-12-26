@@ -159,7 +159,8 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
   function updatePlayback(c) {
     if (!c.voice) return;
     c.voice.muted = c.state.deafened || c.state.remoteMuted;
-    voiceTrack(c.peerId, c.slots?.[0].receiver.track, c.voice.muted || c.state.remoteDeafened);
+    const receiver = c.slots?.[0].receiver;
+    voiceTrack(c.peerId, receiver?.track, c.voice.muted || c.state.remoteDeafened, receiver);
     c.sound.muted = c.state.deafened || !c.state.remoteSharingAudio;
     c.sound.volume = shareVolume;
   }
