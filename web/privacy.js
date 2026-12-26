@@ -20,16 +20,17 @@ async function derive(password,salt){
  const pass=await crypto.subtle.importKey('raw',encode.encode(password),'PBKDF2',false,['deriveBits'])
  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},pass,256))
 }
-export async function credentials(name,pass,invite,authSalt){
+export async function credentials(name,pass,invite,authSalt,publicSignup=false){
  if(!authSalt)throw Error('Sign-in settings unavailable. Please reload Harmony.')
+ if(invite&&publicSignup)throw Error('Choose either a private invitation or public signup.')
  const password=b64(await derive(pass,encode.encode('harmony/auth/v1/'+authSalt+'/'+name.trim().toLowerCase())))
- if(!invite)return {name,password}
+ if(!invite&&!publicSignup)return {name,password}
  if([...pass].length<12)throw Error('Choose at least 12 characters. A unique passphrase works well.')
  const pair=nacl.box.keyPair(),salt=nacl.randomBytes(16),nonce=nacl.randomBytes(24)
  const wrap=await derive(pass,salt)
  const backup=b64(concat(salt,nonce,nacl.secretbox(pair.secretKey,nonce,wrap)))
  pair.secretKey.fill(0);wrap.fill(0)
- return {name,password,invite,publicKey:b64(pair.publicKey),backup}
+ return {name,password,...(publicSignup?{public:true}:{invite}),publicKey:b64(pair.publicKey),backup}
 }
 
 export async function unlock({backup,me},password){

@@ -14,14 +14,15 @@ import (
 // sessions, invites, owner setup, staging jobs, credentials or stale indexes.
 // One record at a time is passed directly from this read transaction to age.
 type backupRecord struct {
-	Kind      string          `json:"kind"`
-	Key       string          `json:"key,omitempty"`
-	DriveRoot string          `json:"driveRoot,omitempty"`
-	Body      json.RawMessage `json:"body,omitempty"`
-	Links     []backupLink    `json:"files,omitempty"`
-	Sequence  uint64          `json:"sequence,omitempty"`
-	Read      []string        `json:"read,omitempty"`
-	Wrap      string          `json:"wrap,omitempty"`
+	Kind       string          `json:"kind"`
+	Key        string          `json:"key,omitempty"`
+	DriveRoot  string          `json:"driveRoot,omitempty"`
+	Enrollment string          `json:"enrollment,omitempty"`
+	Body       json.RawMessage `json:"body,omitempty"`
+	Links      []backupLink    `json:"files,omitempty"`
+	Sequence   uint64          `json:"sequence,omitempty"`
+	Read       []string        `json:"read,omitempty"`
+	Wrap       string          `json:"wrap,omitempty"`
 }
 type backupLink struct {
 	File   fileEntry
@@ -29,6 +30,10 @@ type backupLink struct {
 }
 
 const backupVersion = "harmony-snapshot-v1"
+
+// Older readers lack public account provenance and the saved pause switch.
+// Give public snapshots a distinct header so those readers reject them.
+const publicBackupVersion = "harmony-snapshot-v2"
 
 var errBackupPending = errors.New("backup waiting for published files to finish synchronization")
 
@@ -117,7 +122,15 @@ func (s *server) writeBackup(ctx context.Context, tx *bolt.Tx, out io.Writer) er
 		}
 		return enc.Encode(row)
 	}
-	if err := emit(backupRecord{Kind: backupVersion, Key: salt, DriveRoot: root}); err != nil {
+	header := backupRecord{Kind: backupVersion, Key: salt, DriveRoot: root}
+	if settings.Get([]byte(enrollmentKey)) != nil {
+		book, err := readInviteBook(tx)
+		if err != nil || book.owner == "" {
+			return backupInvalid
+		}
+		header.Kind, header.Enrollment = publicBackupVersion, book.enrollment
+	}
+	if err := emit(header); err != nil {
 		return err
 	}
 	for _, b := range []struct{ bucket, kind string }{{accounts, "account"}, {groupRecords, "group"}} {

@@ -29,11 +29,12 @@ type user struct {
 	DirectOnly bool   `json:"directOnly,omitempty"` // View only, projected before delivery to an authorized peer.
 }
 type account struct {
-	User      user
-	Hash      []byte
-	Backup    string
-	InvitedBy string `json:"invitedBy,omitempty"` // Server-only provenance, including after revocation.
-	OwnerOnly bool   `json:"ownerOnly,omitempty"`
+	User       user
+	Hash       []byte
+	Backup     string
+	InvitedBy  string `json:"invitedBy,omitempty"` // Server-only provenance, including after revocation.
+	PublicJoin bool   `json:"publicJoin,omitempty"`
+	OwnerOnly  bool   `json:"ownerOnly,omitempty"`
 }
 type session struct {
 	UID     string
@@ -159,6 +160,7 @@ type credentials struct {
 	Name      string `json:"name"`
 	Password  string `json:"password"`
 	Invite    string `json:"invite"`
+	Public    bool   `json:"public,omitempty"`
 	PublicKey string `json:"publicKey"`
 	Backup    string `json:"backup"`
 }
@@ -246,15 +248,22 @@ var invalidInvite = problem(403, "This invite is invalid, expired or already use
 func (s *server) setupStatus(w http.ResponseWriter, r *http.Request, _ identity) error {
 	var needed bool
 	var salt string
+	var enrollment *enrollmentStatus
 	if err := s.db.View(func(tx *bolt.Tx) error {
 		b := tx.Bucket([]byte(meta))
 		needed = b.Get([]byte("owner")) != nil
 		salt = string(b.Get([]byte("authSalt")))
-		return nil
+		var err error
+		enrollment, err = s.readEnrollment(tx, "")
+		return err
 	}); err != nil {
 		return err
 	}
-	return respond(w, map[string]any{"needed": needed, "authSalt": salt})
+	result := map[string]any{"needed": needed, "authSalt": salt}
+	if enrollment != nil {
+		result["enrollment"] = enrollment
+	}
+	return respond(w, result)
 }
 
 // Check both before computing the hash and within the committing transaction.
@@ -262,8 +271,11 @@ func (s *server) setupStatus(w http.ResponseWriter, r *http.Request, _ identity)
 // An empty issuer on success is the original owner setup only.
 func checkInvite(tx *bolt.Tx, key string) (string, error) {
 	if owner := tx.Bucket([]byte(meta)).Get([]byte("owner")); owner != nil {
-		k, _ := tx.Bucket([]byte(accounts)).Cursor().First()
-		if k != nil || !hmac.Equal(owner, []byte(key)) {
+		if !hmac.Equal(owner, []byte(key)) {
+			return "", invalidInvite
+		}
+		book, err := readInviteBook(tx)
+		if err != nil || book.owner != "" || (len(book.members) != 0 && book.enrollment == "") {
 			return "", invalidInvite
 		}
 		return "", nil
@@ -292,11 +304,17 @@ func (s *server) register(w http.ResponseWriter, r *http.Request, _ identity) er
 	if !key32(c.PublicKey) || len(c.Backup) > 512 || !encoded(c.Backup) {
 		return problem(400, "A public key and encrypted key backup are required.")
 	}
-	if !backupHash(c.Invite) {
+	if c.Public && c.Invite != "" {
+		return problem(400, "Choose either public registration or an invitation.")
+	}
+	if !c.Public && !backupHash(c.Invite) {
 		return invalidInvite
 	}
 	key := digest(c.Invite)
-	if err = s.db.View(func(tx *bolt.Tx) error { _, err := checkInvite(tx, key); return err }); err != nil {
+	if err = s.db.View(func(tx *bolt.Tx) error {
+		_, err := s.registrationGrant(tx, c.Public, key)
+		return err
+	}); err != nil {
 		return err
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(c.Password), s.passwordCost)
@@ -305,14 +323,14 @@ func (s *server) register(w http.ResponseWriter, r *http.Request, _ identity) er
 	}
 	u := user{ID: id(), Name: c.Name, PublicKey: c.PublicKey}
 	value := token()
-	var issuer string
+	var grant registrationGrant
 	err = s.db.Update(func(tx *bolt.Tx) error {
 		var err error
-		issuer, err = checkInvite(tx, key)
+		grant, err = s.registrationGrant(tx, c.Public, key)
 		if err != nil {
 			return err
 		}
-		u.Owner = issuer == ""
+		u.Owner = grant.owner
 		namesB := tx.Bucket([]byte(names))
 		nk := []byte(nameKey(c.Name))
 		if namesB.Get(nk) != nil {
@@ -320,7 +338,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request, _ identity) er
 		}
 		if u.Owner {
 			err = remove(tx, meta, "owner")
-		} else {
+		} else if grant.invitedBy != "" {
 			err = remove(tx, invites, key)
 		}
 		if err != nil {
@@ -329,7 +347,7 @@ func (s *server) register(w http.ResponseWriter, r *http.Request, _ identity) er
 		if err = namesB.Put(nk, []byte(u.ID)); err != nil {
 			return err
 		}
-		if err = put(tx, accounts, u.ID, account{User: u, Hash: hash, Backup: c.Backup, InvitedBy: issuer}); err != nil {
+		if err = put(tx, accounts, u.ID, account{User: u, Hash: hash, Backup: c.Backup, InvitedBy: grant.invitedBy, PublicJoin: c.Public}); err != nil {
 			return err
 		}
 		return newSession(tx, u.ID, value)
@@ -342,8 +360,8 @@ func (s *server) register(w http.ResponseWriter, r *http.Request, _ identity) er
 		if s.workers.backups != nil {
 			s.wakeStorage()
 		}
-	} else {
-		s.notifyInvites(issuer)
+	} else if grant.notify != "" {
+		s.notifyInvites(grant.notify)
 	}
 	s.setCookie(w, value)
 	s.hub.presence(u)
@@ -433,6 +451,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, who identity) error 
 	users := []member{}
 	var groupList []groupView
 	var invitations inviteStatus
+	var enrollment *enrollmentStatus
 	online := s.hub.online()
 	err := s.db.View(func(tx *bolt.Tx) error {
 		var err error
@@ -447,6 +466,12 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, who identity) error 
 		viewer, err := get[account](tx, accounts, who.UID)
 		if err != nil || viewer.User.Revoked {
 			return unauthenticated
+		}
+		if viewer.User.Owner {
+			enrollment, err = s.readEnrollment(tx, who.UID)
+			if err != nil {
+				return err
+			}
 		}
 		return tx.Bucket([]byte(accounts)).ForEach(func(k, v []byte) error {
 			var a account
@@ -512,6 +537,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, who identity) error 
 	}
 	if pause != "" {
 		result["transferPause"] = pause
+	}
+	if enrollment != nil {
+		result["enrollment"] = enrollment
 	}
 	return respond(w, result)
 }

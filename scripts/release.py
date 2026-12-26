@@ -50,10 +50,10 @@ def payload(name: str, exe: Path):
 Return to the same address to sign in. Press Ctrl+C in the terminal to stop.
 Keep the data folder when upgrading. Back up the whole folder while stopped.
 
-Only this computer can connect by default. To host friends, download the
-source from https://github.com/yandleyick/harmony/tree/v{VERSION} and follow
-deploy/README.md for HTTPS and an authenticated voice relay. A fresh Docker
-deployment has its own database and owner. Never expose this local HTTP port.
+Only this computer can connect by default. To host friends on a fresh Linux
+cloud server, see deploy/README.md for the guided installer, HTTPS and a
+call relay. Choose invitation-only or 1-40 public places at initial setup.
+Never expose the local HTTP port. A new deployment has a separate owner.
 
 These builds are unsigned. Compare the archive's SHA-256 with SHA256SUMS.txt
 on the GitHub release. Read SECURITY.md before using sensitive information.

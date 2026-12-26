@@ -8,6 +8,7 @@
 | --- | --- |
 | Try chat on one computer | Run the downloaded server in a private folder, then open [127.0.0.1:9394](http://127.0.0.1:9394). |
 | Try it in a local container | Run `docker compose up -d --build --wait` from the source root. |
+| Set up a fresh cloud server | Run the [guided installer](../deploy/README.md#quick-start-on-a-cloud-server) on Ubuntu or Debian. |
 | Invite friends on different networks | Follow [the Linux deployment guide](../deploy/README.md#invite-people-over-the-internet) from a source checkout. It includes HTTPS and an authenticated call relay. |
 
 These are separate installations unless you deliberately migrate the data. Use **one process per data directory**. Keep the database and files on a local filesystem with working file locks. A fresh folder means a fresh community.
@@ -16,9 +17,17 @@ The server runs in the foreground and serves the browser code itself. `--version
 
 ## First owner
 
-Open the full link in `owner-link.txt` or paste it into **Start your server** at the configured address. The file lives in the data folder. With Docker, retrieve it in a private terminal using `docker compose exec harmony cat /data/owner-link.txt` from the correct Compose directory. Anyone who gets the link first can claim ownership. Keep it out of logs and screen shares.
+Open the full link in `owner-link.txt`. On an invite-only installation you can also paste it into **Start your server** at the configured address. The file lives in the data folder. With Docker, retrieve it in a private terminal using `docker compose exec harmony cat /data/owner-link.txt` from the correct Compose directory. Anyone who gets the link first can claim ownership. Keep it out of logs and screen shares.
 
-Create the owner account, save the password and confirm that you can sign in again. Harmony removes the setup file after registration. If the server restarted before registration, the unspent link is kept for that origin. Changing the origin before registration generates a new link. After registration, use **Invite a friend** for everyone else.
+Create the owner account, save the password and confirm that you can sign in again. Harmony removes the setup file after registration. If the server restarted before registration, the unspent link is kept for that origin. Changing the origin before registration generates a new link. On private servers, use **Invite a friend** for everyone else.
+
+## Open signup on a new server
+
+Set `HARMONY_PUBLIC_LIMIT` to a number from 1 through 40 **before creating the database**. Open the entire private owner URL to claim the reserved owner account, including when all the member places have been used. A public homepage opens signup immediately. Anyone reaching the site can join without a personal invitation or identity verification. The cap counts accounts, including removed accounts. It cannot enforce one account per human.
+
+Open **Manage signups** to copy the public `/#join` link or pause and resume signups. The pause survives a restart. All personal invitations are disabled on this type of server. If you restart with the limit unset or zero, the installation remains public in type but closes new registrations. Restart with a positive limit to enable the controls again. Reducing the limit retains existing accounts. An existing private database rejects any positive public limit.
+
+Claim the owner account before running logical backup or migration checks. For a new server, keep the one-time owner link private and use a separate browser profile if you also test as a member.
 
 ## Settings for the native server
 
@@ -48,6 +57,7 @@ These settings apply to the current shell. Use the same settings for later start
 | `HARMONY_ADDR` | `127.0.0.1:9394` | HTTP listener. Keep it on loopback with a reverse proxy on the same host. |
 | `HARMONY_ORIGIN` | Local HTTP listener | Exact browser origin. Use a dedicated HTTPS hostname, with a port only if needed. Paths, usernames and queries are invalid. |
 | `HARMONY_REGION` | `Local` | Display label in Settings. This does not change routing. |
+| `HARMONY_PUBLIC_LIMIT` | `0` | Private by default. A new public installation admits the first 1–40 member accounts, plus a separate owner. |
 | `HARMONY_STORAGE_GIB` | `0` | Limit for local encrypted attachment and profile storage. Zero disables the configured cap. |
 | `HARMONY_MIN_FREE_GIB` | `2` | Free disk space reserved when accepting uploads. Allow extra space for the database, logs and backups. |
 | `HARMONY_TURN_URLS` | Empty | Comma-separated ICE endpoints. For example, `turn:chat.example.org:3478?transport=udp,turn:chat.example.org:3478?transport=tcp`. |

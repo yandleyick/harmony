@@ -22,7 +22,7 @@ import (
 //go:embed web
 var assets embed.FS
 
-const version = "1.0.0"
+const version = "1.1.0"
 
 type configuration struct {
 	addr, dir, origin, region   string
@@ -34,6 +34,7 @@ type configuration struct {
 	cloud                       cloudConfig
 	snapshots                   backupOptions
 	relayOnly                   bool
+	publicLimit                 int
 	storageLimit                int64
 	minFree                     uint64
 	// Local HTTP requires a loopback origin. A public origin means
@@ -93,6 +94,11 @@ func readConfig() (configuration, error) {
 		}
 	}
 	c.origin = u.Scheme + "://" + strings.ToLower(u.Host)
+	rawLimit := env("PUBLIC_LIMIT", "0")
+	c.publicLimit, err = strconv.Atoi(rawLimit)
+	if err != nil || c.publicLimit < 0 || c.publicLimit > maxPublicMembers || strconv.Itoa(c.publicLimit) != rawLimit {
+		return c, errors.New("HARMONY_PUBLIC_LIMIT must be 0 (disabled) or an integer from 1 to 40")
+	}
 	c.relayOnly, err = strconv.ParseBool(env("RELAY_ONLY", "false"))
 	if err != nil {
 		return c, errors.New("HARMONY_RELAY_ONLY must be 1 or 0")
@@ -314,6 +320,7 @@ func (s *server) handler() http.Handler {
 	route("POST /api/login", false, s.login)
 	route("POST /api/logout", true, s.logout)
 	route("GET /api/invites", true, s.getInvites)
+	route("PUT /api/enrollment", true, s.setEnrollment)
 	route("POST /api/invites", true, s.invite)
 	route("DELETE /api/invites/{id}", true, s.cancelInvite)
 	route("DELETE /api/users/{id}", true, s.revoke)

@@ -21,7 +21,9 @@ let keepBottom=true,reading='',reconnectId,region=''
 let finder,groupCalls,viewingPast=false,jumpTimer,refreshing,refreshAgain=false
 let community,previousDM=''
 let invites
-const canInvite=()=>!me?.directOnly&&config?.invites?.limit>0
+const publicHost=()=>!!(me?.owner&&config?.enrollment)
+const canInvite=()=>!me?.directOnly&&(config?.invites?.limit>0||publicHost())
+const inviteLabel=()=>publicHost()?'Manage signups':'Invite a friend'
 const visibleContact=u=>u.id!==me.id&&(me.directOnly?!!u.owner:!u.directOnly||me.owner)
 const pendingRooms=new Map()
 const conversations=()=>[...groups.values(),...people.values()]
@@ -83,7 +85,9 @@ async function directory(){
 }
 function refreshPeople(data){
  config.invites=data.invites
+ config.enrollment=data.enrollment
  $('#invite').hidden=!canInvite()
+ if(publicHost())$('#invite').innerHTML=icon('user-round-plus')+'Manage signups'
  const previous=relayNames().join('\n')
  // The call controllers share this object. Replace the directory in place
  // so the next invitation sees the current routes without disrupting media.
@@ -206,8 +210,8 @@ function blank(){
  const friends=Array.from(people.values()).some(p=>!p.revoked)
  $('#blank').innerHTML=`<div><div class="landscape"></div>
   <h1>${friends?'Start a conversation':'Welcome to Harmony'}</h1>
-  <p>${friends?'Choose someone to message or call.':canInvite()?'Invite a friend to chat privately, or open Server for the lobby and five voice channels.':'Your conversations will appear here.'}</p>
-  ${friends||canInvite()?`<button class="primary" id="begin">${friends?icon('square-pen',17)+' New message':icon('user-round-plus',18)+' Invite a friend'}</button>`:''}
+  <p>${friends?'Choose someone to message or call.':publicHost()?'Share the signup link with friends or open Server for the lobby and five voice channels.':canInvite()?'Invite a friend to chat privately, or open Server for the lobby and five voice channels.':'Your conversations will appear here.'}</p>
+  ${friends||canInvite()?`<button class="primary" id="begin">${friends?icon('square-pen',17)+' New message':icon('user-round-plus',18)+' '+inviteLabel()}</button>`:''}
   <div class="secure">${icon('lock-keyhole',14)}End-to-end encrypted</div></div>`
  if($('#begin'))$('#begin').onclick=friends?newMessage:inviteFriend
 }
@@ -215,19 +219,19 @@ function newMessage(){
  const list=Array.from(people.values()).filter(p=>!p.revoked)
  if(me.directOnly)return select(list.find(p=>p.owner)?.id)
  if(!list.length&&canInvite())return inviteFriend()
- dialog('New message',`<button id="new-group" class="choice">${icon('users-round',22)} <span>New group DM<small>3 or 4 people, including you</small></span>${icon('arrow-right',16)}</button><div class="choices">${list.map(p=>`<button class="choice" data-user="${p.id}">${avatar(p,34)} <b>${esc(p.name)}</b> ${icon('arrow-right',16)}</button>`).join('')}</div>${canInvite()?'<button class="primary" id="more">Invite a friend</button>':''}`)
+ dialog('New message',`<button id="new-group" class="choice">${icon('users-round',22)} <span>New group DM<small>3 or 4 people, including you</small></span>${icon('arrow-right',16)}</button><div class="choices">${list.map(p=>`<button class="choice" data-user="${p.id}">${avatar(p,34)} <b>${esc(p.name)}</b> ${icon('arrow-right',16)}</button>`).join('')}</div>${canInvite()?'<button class="primary" id="more">'+inviteLabel()+'</button>':''}`)
  $('#new-group').onclick=newGroup
  for (const el of modal.querySelectorAll('[data-user]'))el.onclick=()=>{modal.close();select(el.dataset.user)}
  if($('#more'))$('#more').onclick=inviteFriend
 }
 async function inviteFriend(){
  if(!canInvite()||exiting)return
- dialog('Invite a friend','<div id="invite-panel">Checking invitations…</div>','invite-dialog')
+ dialog(inviteLabel(),'<div id="invite-panel">Checking invitations…</div>','invite-dialog')
  const panel=$('#invite-panel')
  try{
   const {mountInvites}=await import('./invites.js')
   if(exiting||!panel.isConnected||!modal.open)return
-  invites??=mountInvites(config.invites)
+  invites??=mountInvites(config.invites,me.owner,config.enrollment)
   invites.open(panel)
  }catch{if(panel.isConnected)panel.textContent='Could not open invitations. Close and try again.'}
 }
@@ -316,7 +320,7 @@ async function storage(){
 function members(){
  dialog('Manage members',`<p>Manage access to Harmony.</p>
   <div class="choices">${Array.from(people.values()).map(p=>`<div class="choice">${avatar(p,32)}<b>${esc(p.name)}</b>${p.directOnly?'<small>Only you can see this member</small>':''}${p.revoked?'<small>Removed</small>':`<button class="link red" data-revoke="${p.id}">Remove</button>`}</div>`).join('')}</div>
-  ${canInvite()?'<button class="primary" id="more">Invite a friend</button>':''}`)
+  ${canInvite()?'<button class="primary" id="more">'+inviteLabel()+'</button>':''}`)
  if($('#more'))$('#more').onclick=inviteFriend
  for(const el of modal.querySelectorAll('[data-revoke]'))el.onclick=()=>{
   const id=el.dataset.revoke
@@ -801,7 +805,7 @@ async function lock(logout=false){
 window.addEventListener('expired',()=>{if(me)resetDirectory()})
 window.addEventListener('pagehide',()=>{if(me)purge()})
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-export function start(data,vault){
+export function start(data,vault,{openLobby=false}={}){
  me=data.me;keys=groupCodec(vault,me,user);config=data
  const names=relayNames(),pref=localStorage.getItem('region')
  region=names.includes(pref)?pref:(names[0]||'')
@@ -824,7 +828,8 @@ export function start(data,vault){
  }
  uploads=createUploads({peer:()=>peer,changed:sizeDraft,delivered,encode,group:id=>groups.get(id)})
  blank()
- if(phone.matches)back()
+ if(openLobby&&community)community.open(true)
+ else if(phone.matches)back()
  else if(data.users.length)select(conversations().filter(p=>!p.revoked||p.last).sort((a,b)=>(b.last?.at||0)-(a.last?.at||0))[0]?.id)
  connect()
 }

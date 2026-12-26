@@ -37,7 +37,9 @@ Each lobby post adds its encrypted text and one encrypted key envelope per recip
 
 ## Compatibility and membership
 
-The current reader accepts older `harmony-snapshot-v1` archives. New snapshots carry the inviter's account ID on each new non-owner account and an optional section for encrypted lobby history. Use the current reader for these newer archives. An older reader may reject the lobby section or lose invitation relationships.
+Public installations use `harmony-snapshot-v2` and preserve their public membership type and saved pause state. Claim the reserved owner account before a logical backup. Restore with this version or newer and configure `HARMONY_PUBLIC_LIMIT` explicitly when restarting. A zero or missing limit closes registrations. Restored members still count toward the cap. A restored database can start accepting accounts immediately if the saved state is open and a positive limit is configured.
+
+Private snapshots use `harmony-snapshot-v1`. The current reader accepts older `harmony-snapshot-v1` archives. New snapshots carry the inviter's account ID on each new non-owner account and an optional section for encrypted lobby history. Use the current reader for these newer archives. An older reader may reject the lobby section or lose invitation relationships.
 
 - **Accepted invitations.** The reader counts account records, including revoked accounts. The owner can invite 20 people. Each direct invitee can invite one person, whose account cannot send invitations. Older non-owner records with no known inviter use an owner slot and receive no invitation privileges. The reader rejects invalid relationships instead of granting new privileges.
 - **Pending invitations.** A logical restore starts with no outstanding links. A complete copy of the original `harmony.db` can retain unexpired links and login sessions. Treat a raw database copy as sensitive and use the appropriate recovery method for the intended access policy.

@@ -4,9 +4,11 @@
 
 ## Join and sign in
 
-Open the **full invitation link** from someone you know. Check the server address before you choose a display name and a unique password of at least 12 characters. Save that password in a password manager. Losing it can mean losing your chat history.
+On an open server, follow the public signup link, check that spots are available and create your account. You will enter the shared lobby. Everyone on the server can see your name and profile. If registration is paused or full, existing members can still sign in. Only the owner can reopen paused registration.
 
-If you already have the app open, choose **Use an invite** and paste your link. If Harmony says the link belongs to a different server, confirm the address with the sender. Installing the app from a different address opens a separate community.
+On an invitation-only server, open the **full invitation link** from someone you know. Check the server address before you choose a display name and a unique password of at least 12 characters. Save that password in a password manager. Losing it can mean losing your chat history.
+
+If the private server’s sign-in screen is already open, choose **Use an invite** and paste your link. If Harmony says the link belongs to a different server, confirm the address with the sender. Installing the app from a different address opens a separate community.
 
 - To install the web app, choose **Install app** before signing in, **Settings → Install Harmony**, or your browser’s install menu. The app needs a connection.
 - On Windows, the [optional desktop app](../windows/README.md) opens the server it was built for. Check the address in its title bar.
@@ -14,7 +16,11 @@ If you already have the app open, choose **Use an invite** and paste your link. 
 
 ## Invite someone
 
-Use **Invite a friend → Create one link**. Give each person a separate link in private. Anyone with an unused link can redeem it. Only the tab that created it can show it again, until you lock, reload or close that tab.
+On public servers, the owner can open **Manage signups**, choose **Copy signup link** or **Share**, and give the same link to everyone. The panel shows the current number of spots. Use **Pause signups** to close new registrations and **Resume signups** to reopen any remaining places. Removing someone leaves their spot used. Members of a public server cannot create personal invitations.
+
+On private servers, choose **Invite a friend → Create & copy one link**. To invite several people, select the batch size and create the links. **Copy next link** picks a different link after each successful copy or share in that tab. **Copy all** places one link per line on the clipboard. If the browser blocks clipboard access, copy the selected text manually. A copied link still counts as pending until it is redeemed, canceled or expires.
+
+Give each person a separate link in private. Anyone with an unused link can redeem it. Only the tab that created it can show it again, until you lock, reload or close that tab.
 
 | Who sends the invite | Lifetime allowance |
 | --- | ---: |

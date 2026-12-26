@@ -130,6 +130,8 @@ func (s *server) initialize() error {
 	setup := ""
 	validExisting := false
 	err := s.db.Update(func(tx *bolt.Tx) error {
+		firstBucket, _ := tx.Cursor().First()
+		fresh := firstBucket == nil
 		for _, name := range []string{meta, accounts, names, sessions, invites, conversations, summaries, uploads, files, garbage, profiles, profileKeys, groupRecords, groupSets, groupRoster, groupTransfers} {
 			if _, err := tx.CreateBucketIfNotExists([]byte(name)); err != nil {
 				return err
@@ -138,12 +140,27 @@ func (s *server) initialize() error {
 		// Public, deployment-specific domain separation for the client's
 		// sign-in derivation. Moving the same DB to a new host preserves it.
 		settings := tx.Bucket([]byte(meta))
+		if s.publicLimit < 0 || s.publicLimit > maxPublicMembers {
+			return errors.New("invalid public enrollment limit")
+		}
+		if s.publicLimit > 0 {
+			if fresh {
+				if err := settings.Put([]byte(enrollmentKey), []byte(enrollmentOpen)); err != nil {
+					return err
+				}
+			} else if settings.Get([]byte(enrollmentKey)) == nil {
+				return errors.New("cannot enable public enrollment on a private database: choose a fresh HARMONY_DATA directory")
+			}
+		}
 		if settings.Get([]byte("authSalt")) == nil {
 			if err := settings.Put([]byte("authSalt"), []byte(token())); err != nil {
 				return err
 			}
 		}
-		if k, _ := tx.Bucket([]byte(accounts)).Cursor().First(); k == nil {
+		// On a public server, members can join while the owner link is still
+		// outstanding. Reuse it across restarts until the owner redeems it.
+		unclaimed := settings.Get([]byte(enrollmentKey)) != nil && settings.Get([]byte("owner")) != nil
+		if k, _ := tx.Bucket([]byte(accounts)).Cursor().First(); k == nil || unclaimed {
 			link, err := os.ReadFile(s.ownerLink())
 			if err != nil && !os.IsNotExist(err) {
 				return err

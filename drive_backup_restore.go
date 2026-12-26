@@ -353,7 +353,22 @@ func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 		return backupInvalid
 	}
 	if r.phase == 0 {
-		if row.Kind != backupVersion || !backupHash(row.Key) {
+		if !backupHash(row.Key) {
+			return backupInvalid
+		}
+		switch row.Kind {
+		case backupVersion:
+			if row.Enrollment != "" {
+				return backupInvalid
+			}
+		case publicBackupVersion:
+			if row.Enrollment != enrollmentOpen && row.Enrollment != enrollmentPaused {
+				return backupInvalid
+			}
+			if err := tx.Bucket([]byte(meta)).Put([]byte(enrollmentKey), []byte(row.Enrollment)); err != nil {
+				return err
+			}
+		default:
 			return backupInvalid
 		}
 		if row.DriveRoot != "" && (len(row.DriveRoot) > 256 || !encoded(row.DriveRoot)) {

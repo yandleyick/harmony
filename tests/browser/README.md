@@ -26,6 +26,7 @@ HARMONY_TEST_SERVER=/absolute/path/to/harmony npm test
 | --- | --- |
 | `npm test -- setup` | Empty server, owner setup, wrong-server links, signup, removal of the setup file and return to the sign-in form. |
 | `npm test -- invites` | Owner batch of 20, one direct member’s invitation and a guest with no invitation rights. Checks explicit creation, one-day expiry timestamps, revocation, one-use links, cancellation, clipboard fallback, mobile controls, live counts across tabs, a last-slot race and locking. |
+| `npm test -- enrollment` | Public signup before owner setup, a separate reserved owner, no public invitation rights, automatic lobby, stale signups, full and paused states, sign-in and mobile fit. |
 | `npm test -- search` | Three pages of encrypted history, Unicode and literal matching, filenames, filters, safe highlights, keyboard and mobile jumps, local-only queries, read receipts, lock, switching conversations, retry and deletion during a delayed response. |
 | `npm test -- groups` | Four members and an unrelated fifth account. One-use invites, roster limits, concurrent encrypted sends, per-member access, group search, upload contention and cancellation, multi-chunk downloads, deletion and access removal. |
 | `npm test -- calls` | Consent and late join, all twelve receiving paths, mute and deafen, concurrent presenter requests, 1080p on three viewers, simultaneous chat and file delivery, screen switching and handoff, reload and rejoin, encrypted signaling and teardown. |

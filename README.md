@@ -1,10 +1,18 @@
 # Harmony
 
-**Invite-only chat, calls and screen sharing for a small group.** One Go executable serves the app and stores your community’s data. Everyone joins from a browser. You choose the computer, the storage and the people.
+**Lightweight chat, calls and screen sharing for small groups.** Join a community from your browser or run your own server. One executable includes the web app. Each host controls its own accounts, keys, invitations and storage.
 
-[Download Harmony 1.0.0](https://github.com/yandleyick/harmony/releases/tag/v1.0.0) · [Host a server for friends](https://github.com/yandleyick/harmony/blob/v1.0.0/deploy/README.md#invite-people-over-the-internet) · [Privacy and limits](SECURITY.md) · [MIT license](LICENSE)
+**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Set up a cloud server](#run-harmony-on-a-cloud-server) · [Download 1.1.0](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
 *Inspired by ChrisTitus and Alec Fitzpatrick.*
+
+## Join the community
+
+**Harmony Main has room for the first 40 member accounts.** The [signup page](https://harmony.yandleyick.com/#join) shows availability. Pick a display name and a unique password to enter the lobby. Existing members can sign in when registration is full or paused. No download or personal invitation is needed.
+
+Everyone on Main can see your name and profile. The encrypted lobby includes everyone who is a member when a post is sent. Use a DM for a private conversation. Main has 5 GiB of shared upload space. Independent hosts set their own storage limits.
+
+## Features
 
 | What you can do | How it works |
 | --- | --- |
@@ -18,9 +26,32 @@
 
 *The screenshot uses test accounts on one computer. Its call timings are local.*
 
+## Run Harmony on a cloud server
+
+Choose a fresh **Ubuntu 24.04 LTS or Debian 13** server with a public IPv4 address. Point a hostname you control at it. Allow incoming TCP ports 80, 443 and 3478 and UDP port 3478. Hosting, domain and network costs depend on your provider.
+
+Open a private SSH terminal on your server. The [guided installer](https://github.com/yandleyick/harmony/blob/v1.1.0/deploy/vps.py) needs Python 3.10+, curl and administrator access. Review the [quick start and prerequisites](https://github.com/yandleyick/harmony/blob/v1.1.0/deploy/README.md#quick-start-on-a-cloud-server), then paste this command.
+
+```sh
+setup=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/yandleyick/harmony/v1.1.0/deploy/vps.py -o "$setup" && sudo python3 -I "$setup"
+```
+
+Enter your hostname and confirm the detected address. The installer checks the machine, asks before installing Docker, and sets up HTTPS, persistent storage and an authenticated call relay. Type `SHOW` privately when prompted. Open the one-time link to claim your owner account. **Never share the owner link.**
+
+### Choose who can join
+
+| Mode | How the owner adds people |
+| --- | --- |
+| **Invite-only** · default | Choose **Invite a friend → Create & copy one link**. For a group, pick a batch size and use **Copy next link** once per person. Copy all is also available. Each link works once. |
+| **Open signup** · optional | Choose 1–40 member spots at first launch. In **Manage signups**, copy one link for everyone, check remaining spots or pause and resume registration. The owner has a separate spot. |
+
+On a private server, an owner can invite 20 people. Each direct member can invite one more. Those guests cannot invite anyone. Unused links expire after 24 hours and release their slots. Both modes count accepted accounts permanently, including removed members.
+
+Open signup starts immediately and disables personal invitations. It requires a fresh data directory. An existing private community cannot be switched to open signup by changing a setting. [Read about server administration](docs/server.md).
+
 ## Try it on this computer
 
-1. Download the [server archive for your system](https://github.com/yandleyick/harmony/releases/tag/v1.0.0) and extract it to a permanent, private folder. Choose `amd64` for most Intel and AMD computers or `arm64` for Apple silicon and other 64-bit ARM machines.
+1. Download the [server archive for your system](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) and extract it to a permanent, private folder. Choose `amd64` for most Intel and AMD computers or `arm64` for Apple silicon and other 64-bit ARM machines.
 2. Open a terminal in the extracted folder. On Windows PowerShell run `.\harmony-server.exe`. On Linux or macOS run `./harmony`. Leave it running.
 3. Open [127.0.0.1:9394](http://127.0.0.1:9394). Copy the entire link from `data/owner-link.txt` into the setup screen. **Whoever uses it first owns this server.** Harmony removes the file after setup.
 4. Create your account with a unique password of at least 12 characters. Save it securely. There is no password reset that recovers encrypted history.
@@ -29,20 +60,14 @@ Choose **Invite a friend** to try a second account in a different browser profil
 
 **These downloads are unsigned.** Check your archive against `SHA256SUMS.txt` on the release page. If your operating system blocks an unsigned executable, you can [build it from source](#build-from-source).
 
-## Host a server for friends
-
-The local setup only works on your computer. For friends on other networks, use a Linux host, a domain name and the [internet hosting guide](https://github.com/yandleyick/harmony/blob/v1.0.0/deploy/README.md#invite-people-over-the-internet). The included Docker Compose setup runs Harmony, Caddy for HTTPS, and an authenticated coturn relay for calls. Fill in your hostname and public IPv4 address. The relay generates its own secret.
-
-Each server has its own owner, accounts, encryption keys, files and invitation links. A fresh Docker deployment starts with empty storage. There is no central Harmony account. Hosting, storage, domain and network charges depend on your provider.
-
-**Invitations.** The owner can invite 20 people. Each of those members can invite one more. Their guests cannot invite anyone. That makes 41 accounts including the owner. Each unused link expires in 24 hours and returns its slot. Accepted invitations stay used.
+The local setup works on one computer. To connect people over the internet, start a separate [cloud installation](#run-harmony-on-a-cloud-server) or follow the [manual Docker instructions](https://github.com/yandleyick/harmony/blob/v1.1.0/deploy/README.md#invite-people-over-the-internet). There is no central account across Harmony servers.
 
 ## Try Docker locally
 
 With Docker Engine 28+ and Compose 2.24+ installed, run these commands in a private terminal.
 
 ```sh
-git clone --branch v1.0.0 --depth 1 https://github.com/yandleyick/harmony.git
+git clone --branch v1.1.0 --depth 1 https://github.com/yandleyick/harmony.git
 cd harmony
 docker compose up -d --build --wait
 docker compose exec harmony cat /data/owner-link.txt

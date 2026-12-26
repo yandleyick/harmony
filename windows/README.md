@@ -1,4 +1,4 @@
-# Harmony for Windows 1.0.0
+# Harmony for Windows 1.1.0
 
 This optional x64 client opens one self-hosted Harmony server in Microsoft Edge WebView2. The [Harmony server](../README.md) runs separately. You can also use a browser without building the client.
 

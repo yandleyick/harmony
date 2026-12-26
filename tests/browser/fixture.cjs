@@ -103,7 +103,8 @@ function localEnvironment(root){
   return env
 }
 
-async function withServer(run,{args=[]}={}){
+async function withServer(run,{args=[],publicLimit=0}={}){
+  assert(Number.isInteger(publicLimit)&&publicLimit>=0&&publicLimit<=40)
   const executable=serverPath()
   const addr=await localAddress(),base='http://'+addr
   const temp=fs.realpathSync(os.tmpdir())
@@ -124,6 +125,7 @@ async function withServer(run,{args=[]}={}){
     delete process.env.DEBUG
     const {chromium}=require('playwright')
     const service={...env,HARMONY_ADDR:addr,HARMONY_DATA:path.join(root,'data'),HARMONY_STORAGE_GIB:'18'}
+    if(publicLimit)service.HARMONY_PUBLIC_LIMIT=String(publicLimit)
     server=spawn(executable,[],{cwd:root,env:service,windowsHide:true,stdio:['ignore','ignore','pipe']})
     let logs='',startupError
     server.once('error',err=>{startupError=err})
@@ -142,6 +144,13 @@ async function withServer(run,{args=[]}={}){
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',...args]})
     const browser={async newContext(options){
       const ctx=await chrome.newContext({locale:'en-US',...options})
+      // Synthetic invitations never touch the host clipboard or system share sheet.
+      await ctx.addInitScript(()=>{
+        if(!Object.hasOwn(navigator,'clipboard'))Object.defineProperty(navigator,'clipboard',
+          {configurable:true,value:{writeText:async()=>{}}})
+        if(!Object.hasOwn(navigator,'share'))Object.defineProperty(navigator,'share',
+          {configurable:true,value:undefined})
+      })
       ctx.on('page',p=>{
         p.setDefaultTimeout(15000)
         p.on('pageerror',e=>errors.push(redact(e.message)))

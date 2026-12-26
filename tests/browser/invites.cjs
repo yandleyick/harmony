@@ -1,6 +1,7 @@
 // Explicit creation, one-use links and lifetime limits on a fresh server.
 const { withServer, assert, call, get, unlock } = require('./fixture.cjs')
 const { randomBytes } = require('node:crypto')
+const { tmpdir } = require('node:os')
 const mobile = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true }
 const row = id => '[data-invite-id="' + id + '"]'
 const request = (p, method) => p.waitForResponse(r =>
@@ -37,10 +38,15 @@ async function panel(p, limit, used, pending, retained) {
   assert.equal(await p.isVisible('#create-remaining'), limit - used - pending > 1)
   assert.equal(await p.isVisible('#copy-all'), retained > 1)
   assert.equal(await p.isVisible('#invite-spent'), limit === used)
+  await fits(p)
+}
+
+async function fits(p) {
   assert(await p.locator('#modal').evaluate(el => {
     const r = el.getBoundingClientRect()
     return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 &&
-      r.bottom <= innerHeight + 1 && el.scrollWidth <= el.clientWidth + 1
+      r.bottom <= innerHeight + 1 && el.scrollWidth <= el.clientWidth + 1 &&
+      [...el.querySelectorAll('button:not([hidden])')].every(b => b.scrollWidth <= b.clientWidth + 1)
   }), 'Invitation dialog overflows the viewport')
 }
 
@@ -71,15 +77,32 @@ async function create(p, count, ...expected) {
   return rows
 }
 
-async function checkCopy(p, rows) {
-  // An in-page stub prevents any interaction with the system clipboard.
+async function mockSharing(p) {
+  // The synthetic owner never writes a real clipboard or opens a share sheet.
   await p.evaluate(() => {
     window.copied = []
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => {
-      if (window.denyCopy) throw new DOMException('Blocked', 'NotAllowedError')
-      window.copied.push(text)
-    } } })
+    window.shared = []
+    Object.defineProperty(navigator, 'clipboard', { configurable:true, value: {
+      async write([item]) {
+        window.startedInClick = navigator.userActivation.isActive
+        const text = await (await item.getType('text/plain')).text()
+        return this.writeText(text)
+      },
+      async writeText(text) {
+        if (window.denyCopy) throw new DOMException('Blocked', 'NotAllowedError')
+        if (window.delayCopy) await new Promise(done => { window.finishCopy = done })
+        window.copied.push(text)
+      }
+    } })
+    Object.defineProperty(navigator, 'canShare', { configurable:true, value: () => true })
+    Object.defineProperty(navigator, 'share', { configurable:true, value: async ({url}) => {
+      if (window.cancelShare) throw new DOMException('Canceled', 'AbortError')
+      window.shared.push(url)
+    } })
   })
+}
+
+async function checkCopy(p, rows) {
   await p.click('#copyInvite')
   assert(await p.evaluate(url => window.copied.at(-1) === url, rows[0].url))
   if (rows.length === 1) return
@@ -96,6 +119,72 @@ async function checkCopy(p, rows) {
   await p.evaluate(() => { window.denyCopy = false })
 }
 
+async function quickLinks(p) {
+  const clear = async rows => {
+    for (const {id} of rows) assert.equal((await call(p, 'invites/'+id, 'DELETE')).status, 200)
+    await panel(p, 20, 0, 0, 0)
+  }
+  await p.setViewportSize({width:320,height:568})
+  await p.selectOption('#invite-quantity', '3')
+  const rows = await create(p, 3, 20, 0, 3, 3)
+  assert(await p.evaluate(() => !window.copied.length && !window.shared.length))
+  await p.evaluate(() => { window.delayCopy = true })
+  await p.click('#copy-next')
+  await p.waitForFunction(() => !!window.finishCopy)
+  await p.evaluate(() => {
+    document.querySelector('#copy-next').click()
+    window.delayCopy = false
+    window.finishCopy()
+  })
+  assert(await p.evaluate(url => window.copied.length === 1 && window.copied[0] === url, rows[0].url))
+  await p.evaluate(() => { window.cancelShare = true })
+  await p.click(row(rows[1].id)+' [data-invite-share]')
+  assert.equal(await p.innerText('#next-left'), '2 left')
+  await p.evaluate(() => { window.cancelShare = false })
+  await p.click(row(rows[1].id)+' [data-invite-share]')
+  assert(await p.evaluate(url => window.shared.length === 1 && window.shared[0] === url, rows[1].url))
+  await p.evaluate(() => { window.denyCopy = true })
+  await p.click('#copy-next')
+  assert(await p.locator(row(rows[2].id)+' input').evaluate(input => document.activeElement===input &&
+    input.selectionStart===0 && input.selectionEnd===input.value.length))
+  assert.equal(await p.innerText('#next-left'), '1 left')
+  await p.evaluate(() => { window.denyCopy = false })
+  await p.click('#close')
+  await open(p, 20, 0, 3, 3)
+  await p.click('#copy-next')
+  assert(await p.evaluate(url => window.copied.length === 2 && window.copied.at(-1) === url, rows[2].url))
+  assert(!await p.isVisible('#copy-next'))
+  await clear(rows)
+  const one = await create(p, 1, 20, 0, 1, 1)
+  assert(await p.evaluate(url => window.startedInClick && window.copied.at(-1) === url, one[0].url))
+  assert(!await p.isVisible('#copy-next'))
+  await clear(one)
+  await p.evaluate(() => { window.denyCopy = true })
+  const fallback = await create(p, 1, 20, 0, 1, 1)
+  assert(await p.locator('#link').evaluate(el => document.activeElement===el &&
+    el.selectionStart===0 && el.selectionEnd===el.value.length))
+  assert(await p.isVisible('#copy-next'))
+  await p.evaluate(() => { window.denyCopy = false })
+  await clear(fallback)
+  await p.setViewportSize({width:1410,height:870})
+  await p.selectOption('#invite-quantity', '20')
+  console.log('PASS custom batch, one-click copy, retry without duplicates, canceled share and denied clipboard')
+}
+
+async function expiryRefresh(p) {
+  // Shorten a single status response without changing the machine clock or
+  // storing an actual token. The next refresh sees the real empty server.
+  await p.click('#close')
+  await p.route('**/api/invites',route=>route.fulfill({json:{
+    limit:20,accepted:0,pending:1,remaining:19,
+    links:[{id:'1'.repeat(32),expiresAt:Date.now()+1000}]
+  }}),{times:1})
+  await open(p,20,0,1,0)
+  await panel(p,20,0,0,0)
+  assert(!await p.isVisible('#invite-lost'))
+  console.log('PASS expiring pending reference refreshes available spots without a user action')
+}
+
 async function denied(browser, url) {
   const ctx = await browser.newContext()
   try {
@@ -110,8 +199,9 @@ async function denied(browser, url) {
   } finally { await ctx.close() }
 }
 
-withServer(async ({ browser, base, join }) => {
+async function privateInvites({ browser, base, join }) {
   const owner = await join('Elena'), a = owner.p
+  await mockSharing(a)
   const other = await owner.ctx.newPage()
   await other.goto(base)
   await unlock(other, owner.pw)
@@ -120,8 +210,11 @@ withServer(async ({ browser, base, join }) => {
   }
   await Promise.all([a, other].map(p => open(p, 20, 0, 0, 0)))
   await counts(a, 20, 0, 0)
+  await expiryRefresh(a)
+  await quickLinks(a)
   const batch = await create(a, 20, 20, 0, 20, 20)
   await checkCopy(a, batch)
+  assert(!await a.isVisible('#copy-next'))
   await panel(other, 20, 0, 20, 0)
   assert.equal((await call(a, 'invites', 'POST', {})).status, 409)
   await a.click('#close')
@@ -146,6 +239,7 @@ withServer(async ({ browser, base, join }) => {
   console.log('PASS second-tab cancellation, canceled URL rejected, atomic last-slot race and counter updates')
 
   const direct = await join('Rowan', batch[0].url, mobile), b = direct.p
+  await mockSharing(b)
   await panel(a, 20, 1, 19, 18)
   await panel(other, 20, 1, 19, 0)
   await denied(browser, batch[0].url)
@@ -194,4 +288,67 @@ withServer(async ({ browser, base, join }) => {
   assert(await a.evaluate(() => [localStorage, sessionStorage].every(store =>
     Object.keys(store).every(key => !/#invite=|[a-f\d]{64}/i.test(key + store[key])))))
   console.log('PASS removing an issuer invalidates unused links, accepted slots stay used and locking clears links')
-}).catch(error => { console.error(error.message); process.exitCode = 1 })
+}
+
+async function publicInvites({ browser, base, join }) {
+  const {p,ctx,pw} = await join('Admin',undefined,mobile)
+  await mockSharing(p)
+  const second = await ctx.newPage()
+  await second.goto(base)
+  await unlock(second,pw)
+  for (const view of [p,second]) {
+    await view.click('#invite')
+    await view.waitForSelector('#copy-public:enabled')
+    assert.equal(await view.locator('#create-invite,#create-remaining').count(),0)
+    assert.equal(await view.inputValue('#public-invite-link'),base+'/#join')
+    assert.equal(await view.innerText('#public-remaining'),'1')
+    await fits(view)
+  }
+  await p.click('#copy-public')
+  await p.click('#share-public')
+  assert(await p.evaluate(url=>window.copied[0]===url && window.shared[0]===url,base+'/#join'))
+  await p.evaluate(()=>{window.denyCopy=true})
+  await p.click('#copy-public')
+  assert(await p.locator('#public-invite-link').evaluate(el => document.activeElement===el &&
+    el.selectionStart===0 && el.selectionEnd===el.value.length))
+  await p.click('#toggle-enrollment')
+  await second.waitForSelector('#public-actions[hidden]',{state:'attached'})
+  assert.equal((await get(second,'invites')).enrollment.paused,true)
+  assert.equal(await second.innerText('#toggle-enrollment'),'Resume signups')
+  await second.click('#toggle-enrollment')
+  await p.waitForSelector('#copy-public:enabled')
+  assert.equal((await get(p,'invites')).enrollment.paused,false)
+  const stranger = await browser.newContext()
+  try {
+    const guest = await stranger.newPage()
+    await guest.goto(base)
+    const key=()=>randomBytes(32).toString('base64url')
+    assert.equal((await call(guest,'register','POST',{public:true,name:'Lina',password:key(),
+      publicKey:key(),backup:key()})).status,200)
+    assert.equal((await call(guest,'enrollment','PUT',{paused:true})).status,403)
+    for(const view of [p,second]) {
+      await view.waitForFunction(()=>document.querySelector('#public-remaining').textContent==='0')
+      assert(!await view.isVisible('#copy-public'))
+      await fits(view)
+    }
+  } finally { await stranger.close() }
+  // A public installation can be restarted with its signup flag disabled.
+  // Show the reason and leave all publishing and pause controls unavailable.
+  await p.click('#close')
+  await p.route('**/api/invites',route=>route.fulfill({json:{
+    limit:0,pending:0,accepted:0,remaining:0,links:[],
+    enrollment:{limit:0,remaining:0,paused:true}
+  }}))
+  await p.click('#invite')
+  await p.waitForFunction(()=>document.querySelector('#public-state')?.textContent==='Signups disabled')
+  assert(!await p.isVisible('#toggle-enrollment') && !await p.isVisible('#copy-public'))
+  console.log('PASS public owner reusable URL, copy/share fallback, pause and resume across tabs, full capacity')
+}
+
+async function main() {
+  const temp=tmpdir()
+  await withServer(privateInvites)
+  process.env.TEMP=process.env.TMP=process.env.TMPDIR=temp
+  await withServer(publicInvites,{publicLimit:1})
+}
+main().catch(error => { console.error(error.message); process.exitCode = 1 })

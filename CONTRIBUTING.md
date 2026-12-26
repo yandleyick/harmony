@@ -26,6 +26,8 @@ go vet ./...
 node --test tests/rnnoise.mjs tests/call-visibility.mjs tests/relay-routes.mjs tests/share-audio.mjs
 ```
 
+Run the cloud installer checks with `python3 -B deploy/test_vps.py` and Python 3.10 or newer. They use disposable directories and simulated package, network and Docker operations. No server or administrator access is needed.
+
 Build the executable for the optional [browser tests](tests/browser/README.md). On Linux or macOS use `go build -trimpath -o bin/harmony .`. On Windows use `go build -trimpath -o bin/harmony-server.exe .`. The browser fixture starts its own instance. You do not need to launch a live server first.
 
 When changing account access, cover the directory, history, invitations, files, profiles, live events and call setup. For media changes, check direct calls, group calls and voice channels. Verify behavior both with and without microphone filtering. Use simulated inputs.
@@ -51,7 +53,7 @@ python3 scripts/release.py --out dist
 
 For one build, use `python3 scripts/release.py --target linux-amd64 --out dist-linux`. On Windows, use `py -3` in place of `python3`. Keep all files under `web/` public because they are embedded in the server. Review the archive contents and notices before publishing. The [Windows desktop client](windows/README.md) is a separate build with a specific origin.
 
-To check downloaded archives on Linux, put the checksum file and all six archives together and run `sha256sum -c SHA256SUMS.txt`. To check just one download on Windows, run `Get-FileHash .\harmony-1.0.0-windows-amd64.zip -Algorithm SHA256` and compare the hex digest with the matching line. A matching checksum checks the download against that manifest. It does not establish publisher identity.
+To check downloaded archives on Linux, put the checksum file and all six archives together and run `sha256sum -c SHA256SUMS.txt`. To check just one download on Windows, run `Get-FileHash .\harmony-1.1.0-windows-amd64.zip -Algorithm SHA256` and compare the hex digest with the matching line. A matching checksum checks the download against that manifest. It does not establish publisher identity.
 
 ## Pull requests
 

@@ -31,6 +31,7 @@ services:
       HARMONY_ADDR: "127.0.0.1:9394"
       HARMONY_ORIGIN: "https://${HARMONY_HOST:?Set HARMONY_HOST in deploy/.env}"
       HARMONY_REGION: "${HARMONY_HOST:?Set HARMONY_HOST in deploy/.env}"
+      HARMONY_PUBLIC_LIMIT: "${HARMONY_PUBLIC_LIMIT:-0}"
       HARMONY_RELAY_ONLY: "1"
       HARMONY_PRIMARY_RELAY_NAME: "Private"
       HARMONY_TURN_URLS: "turn:${HARMONY_HOST:?Set HARMONY_HOST in deploy/.env}:3478?transport=udp,turn:${HARMONY_HOST:?Set HARMONY_HOST in deploy/.env}:3478?transport=tcp"

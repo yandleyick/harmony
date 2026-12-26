@@ -1,6 +1,6 @@
 # Privacy and security
 
-Harmony is designed for small, invite-only groups whose members trust their server operator. It has **not had an independent security audit**. A password reset cannot recover a lost encryption key. Use a long, unique passphrase and keep it safe.
+Harmony is designed for small groups whose members trust their server operator. Private installations require individual invitations by default. On an open server anyone can register until the account limit is reached. Other members can see your profile and receive new lobby posts. Public registration has no identity checks. A display name alone is not proof of identity. It has **not had an independent security audit**. A password reset cannot recover a lost encryption key. Use a long, unique passphrase and keep it safe.
 
 ## What is protected
 
@@ -13,7 +13,7 @@ Harmony is designed for small, invite-only groups whose members trust their serv
 | Search | The unlocked tab searches decrypted history locally. A server can observe requests for history. |
 | Account keys | The client generates a long-lived key pair. It stores a password-encrypted key backup on the server. Sign-in uses a separate derivation and a server-side bcrypt verifier. |
 
-The client uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) and Web Crypto. The two password derivations use PBKDF2-HMAC-SHA256 with 600,000 iterations and separate salts. See [key handling](https://github.com/yandleyick/harmony/blob/v1.0.0/web/privacy.js), [group messages](https://github.com/yandleyick/harmony/blob/v1.0.0/web/group-messages.js) and [lobby messages](https://github.com/yandleyick/harmony/blob/v1.0.0/web/community-messages.js).
+The client uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) and Web Crypto. The two password derivations use PBKDF2-HMAC-SHA256 with 600,000 iterations and separate salts. See [key handling](https://github.com/yandleyick/harmony/blob/v1.1.0/web/privacy.js), [group messages](https://github.com/yandleyick/harmony/blob/v1.1.0/web/group-messages.js) and [lobby messages](https://github.com/yandleyick/harmony/blob/v1.1.0/web/community-messages.js).
 
 ## Where trust is required
 

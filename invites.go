@@ -38,14 +38,17 @@ type inviteMember struct {
 		ID             string
 		Owner, Revoked bool
 	}
-	InvitedBy string
-	OwnerOnly bool `json:"ownerOnly,omitempty"`
-	accepted  int
+	InvitedBy  string
+	PublicJoin bool `json:"publicJoin,omitempty"`
+	OwnerOnly  bool `json:"ownerOnly,omitempty"`
+	accepted   int
 }
 
 type inviteBook struct {
 	members                         map[string]*inviteMember
 	owner                           string
+	enrollment                      string
+	publicMembers                   int
 	direct, second, legacy, revoked int
 }
 
@@ -56,16 +59,33 @@ var invalidInviteHistory = errors.New("invalid invitation history")
 // live invitations or relying on a separate counter that can drift.
 func readInviteBook(tx *bolt.Tx) (*inviteBook, error) {
 	book := &inviteBook{members: make(map[string]*inviteMember)}
+	settings := tx.Bucket([]byte(meta))
+	if settings == nil {
+		return nil, invalidInviteHistory
+	}
+	if state := settings.Get([]byte(enrollmentKey)); state != nil {
+		book.enrollment = string(state)
+		if book.enrollment != enrollmentOpen && book.enrollment != enrollmentPaused {
+			return nil, invalidInviteHistory
+		}
+	}
 	err := tx.Bucket([]byte(accounts)).ForEach(func(k, v []byte) error {
 		m := &inviteMember{}
 		if json.Unmarshal(v, m) != nil || !validID(string(k)) || m.User.ID != string(k) {
 			return invalidInviteHistory
 		}
 		if m.User.Owner {
-			if book.owner != "" || m.User.Revoked || m.InvitedBy != "" || m.OwnerOnly {
+			if book.owner != "" || m.User.Revoked || m.InvitedBy != "" || m.OwnerOnly || m.PublicJoin {
 				return invalidInviteHistory
 			}
 			book.owner = m.User.ID
+		} else if book.enrollment != "" {
+			if !m.PublicJoin || m.InvitedBy != "" {
+				return invalidInviteHistory
+			}
+			book.publicMembers++
+		} else if m.PublicJoin {
+			return invalidInviteHistory
 		}
 		if m.User.Revoked {
 			book.revoked++
@@ -75,6 +95,23 @@ func readInviteBook(tx *bolt.Tx) (*inviteBook, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if book.enrollment != "" {
+		// A pending bootstrap credential and a claimed owner are mutually
+		// exclusive. No private invitation history belongs in a public DB.
+		pending := settings.Get([]byte("owner"))
+		if book.publicMembers > maxPublicMembers || (book.owner != "" && pending != nil) ||
+			(book.owner == "" && !backupHash(string(pending))) {
+			return nil, invalidInviteHistory
+		}
+		if book.owner == "" {
+			for _, m := range book.members {
+				if m.OwnerOnly {
+					return nil, invalidInviteHistory
+				}
+			}
+		}
+		return book, nil
 	}
 	if len(book.members) > 0 && book.owner == "" {
 		return nil, invalidInviteHistory
@@ -110,7 +147,7 @@ func readInviteBook(tx *bolt.Tx) (*inviteBook, error) {
 func (b *inviteBook) limit(uid string) int {
 	m := b.members[uid]
 	switch {
-	case m == nil || m.User.Revoked || m.OwnerOnly:
+	case b.enrollment != "" || m == nil || m.User.Revoked || m.OwnerOnly:
 		return 0
 	case m.User.Owner:
 		return ownerInviteLimit
@@ -158,19 +195,26 @@ func memberInvites(tx *bolt.Tx, uid string, now int64) (inviteStatus, error) {
 }
 
 func (s *server) getInvites(w http.ResponseWriter, r *http.Request, who identity) error {
-	var status inviteStatus
+	var result struct {
+		inviteStatus
+		Enrollment *enrollmentStatus `json:"enrollment,omitempty"`
+	}
 	err := s.db.View(func(tx *bolt.Tx) error {
 		if err := requireSession(tx, who); err != nil {
 			return err
 		}
 		var err error
-		status, err = memberInvites(tx, who.UID, time.Now().Unix())
+		result.inviteStatus, err = memberInvites(tx, who.UID, time.Now().Unix())
+		if err != nil {
+			return err
+		}
+		result.Enrollment, err = s.readEnrollment(tx, who.UID)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	return respond(w, status)
+	return respond(w, result)
 }
 
 func (s *server) notifyInvites(uid string) {
