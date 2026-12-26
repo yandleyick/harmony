@@ -1,10 +1,12 @@
-# Harmony
+# Harmony 0.2 Beta
 
 **Lightweight chat, calls and screen sharing for small groups.** Join a community from your browser or run your own server. One executable includes the web app. Each host controls its own accounts, keys, invitations and storage.
 
 **[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Download for Windows](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/Harmony-Desktop-1.7.1-Windows-x64.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.1.0](https://github.com/yandleyick/harmony/releases/tag/v1.1.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
 *Inspired by ChrisTitus and Alec Fitzpatrick.*
+
+Harmony 0.2 Beta uses **Windows build 1.7.1** and **server build 1.1.0**. The [one-page Windows report](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live) compares memory and CPU use during voice calls and 1080p screen sharing.
 
 ## Join the community
 

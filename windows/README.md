@@ -1,10 +1,12 @@
-# Harmony Desktop 1.7.1 for Windows
+# Harmony 0.2 Beta for Windows
+
+**Desktop build 1.7.1**
 
 [Download the x64 ZIP](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/Harmony-Desktop-1.7.1-Windows-x64.zip) · [SHA-256 checksum](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
 
 The official ZIP contains `Harmony.exe` signed by **^jUjU software (self-signed)** with a timestamp. **Windows may warn that the publisher is unverified.** The developer certificate does not establish a trusted Windows publisher. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
 
-For the desktop measurements and Windows counter source, see the [benchmark guide](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
+Each three-minute test measured the sending app on the same Windows PC. Harmony used a local test client and Discord had a remote participant. See the [one-page report (PDF)](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live), [call and screen sharing data (CSV)](https://yandleyick.com/harmony/in-call.csv) and [benchmark guide with source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
 
 ## Check your download
 
