@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="color-scheme" content="dark">
+ <meta name="theme-color" content="#15151b">
+ <title>Harmony</title>
+ <link rel="manifest" href="/manifest.webmanifest">
+ <link rel="apple-touch-icon" href="/icon-192.png">
+ <link rel="icon" href="/mark.svg" type="image/svg+xml">
+ <link rel="preload" href="/dm.woff2" as="font" type="font/woff2" crossorigin>
+ <link rel="stylesheet" href="/style.css">
+ <link rel="stylesheet" href="/panels.css">
+ <link rel="modulepreload" href="/ui.js">
+ <link rel="modulepreload" href="/icons.js">
+ <link rel="modulepreload" href="/install.js">
+</head>
+<body>
+ <main id="gate" aria-label="Sign in">
+  <div class="auth">
+   <div id="art"><div class="brand"><img src="/mark.svg" alt="" width="40" height="40">Harmony</div></div>
+   <section class="auth-body">
+    <div class="brand mobile-brand"><img src="/mark.svg" alt="" width="33" height="33">Harmony</div>
+    <button id="install-entry" hidden type="button"><span data-icon="download"></span> Install app</button>
+    <div id="welcome" aria-live="polite"><h1>Opening Harmony…</h1></div>
+    <noscript>Enable JavaScript to use Harmony.</noscript>
+   </section>
+  </div>
+ </main>
+ <main id="home" hidden>
+  <aside id="sidebar">
+   <header class="side-top">
+    <div class="brand"><img src="/mark.svg" alt="" width="32" height="32">Harmony</div>
+    <button class="ib" id="new-group-shortcut" title="New group DM" aria-label="New group DM" data-icon="users-round" hidden></button>
+    <button class="ib" id="new" title="New message" aria-label="New message" data-icon="square-pen"></button>
+   </header>
+   <label class="search"><span data-icon="search"></span><input id="search" placeholder="Find someone" type="search" autocomplete="off" aria-label="Find someone"></label>
+   <div class="section-label"><span>Direct messages</span><span id="count"></span></div>
+   <nav id="people" aria-label="Direct messages"></nav>
+   <button id="invite" class="invite-btn" hidden><span data-icon="user-round-plus"></span>Invite a friend</button>
+   <div class="account">
+    <button type="button" id="self" title="View your profile" aria-label="View your profile"></button>
+    <button id="settings" title="Settings" aria-label="Settings" class="ib" data-icon="settings"></button>
+   </div>
+  </aside>
+  <div id="chat">
+   <header id="bar">
+    <button id="back" class="ib" title="All messages" aria-label="All messages" data-icon="arrow-left"></button>
+    <div id="recipient"></div>
+    <div id="actions">
+     <button id="region" title="Call region" aria-label="Call region"></button><button class="ib" id="phone" aria-label="Start a voice call" title="Start a voice call" data-icon="phone"></button>
+     <button class="ib" id="cast" aria-label="Share your screen" title="Share your screen" data-icon="monitor-up"></button>
+     <i></i>
+     <button id="find-message" class="ib" title="Search messages (Ctrl+F)" aria-label="Search messages" data-icon="search"></button>
+     <button class="ib" id="details" aria-label="Shared files" title="Shared files" data-icon="folder-open"></button>
+    </div>
+   </header>
+   <div id="connection" hidden>Reconnecting…</div>
+   <div id="group-live" hidden></div>
+   <section id="stage" hidden aria-label="Voice call"></section>
+   <div id="thread">
+    <section id="blank"></section>
+    <section class="conversation" hidden>
+     <div id="history" tabindex="0" aria-label="Conversation">
+      <div id="history-top"></div>
+      <div id="stream" role="log" aria-label="Messages"></div>
+     </div>
+     <button id="latest" hidden><span data-icon="arrow-down"></span>Latest messages</button>
+     <footer>
+      <div id="group-upload-note" role="status" hidden></div>
+      <div id="transfers" aria-label="Uploads"></div>
+      <form id="compose">
+       <input type="file" id="files" multiple hidden>
+       <button type="button" id="attach" class="ib" data-icon="plus" title="Attach files up to 16 GiB each" aria-label="Attach files"></button>
+       <textarea id="draft" aria-label="Message" placeholder="Message" rows="1" enterkeyhint="send"></textarea>
+       <button type="button" id="smile" title="Emoji" aria-label="Emoji" class="ib" data-icon="smile"></button>
+       <button type="submit" id="send" title="Send message" aria-label="Send message" data-icon="send-horizontal"></button>
+       <div id="emojis" hidden></div>
+      </form>
+     </footer>
+     <div id="drop" hidden><div><span data-icon="upload"></span><h2>Drop files here</h2><p>Up to 16 GiB per file</p></div></div>
+    </section>
+   </div>
+  </div>
+ </main>
+ <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+ <div id="toast" role="status" hidden></div>
+ <script type="module" src="/auth.js"></script>
+</body>
+</html>

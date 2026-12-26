@@ -1,0 +1,33 @@
+# Build from source and public assets only. Keep data, keys and deployment
+# files out of the Docker build context, even in a working checkout.
+**
+!go.mod
+!go.sum
+!*.go
+!driveapi/
+driveapi/**
+!driveapi/*.go
+!internal/
+internal/**
+!internal/privatefile/
+internal/privatefile/**
+!internal/privatefile/*.go
+!web/
+web/**
+!web/*.css
+!web/*.html
+!web/*.js
+!web/*.png
+!web/*.svg
+!web/*.txt
+!web/*.wasm
+!web/*.webmanifest
+!web/*.webp
+!web/*.woff2
+!LICENSE
+!THIRD_PARTY.md
+!notices/
+notices/**
+!notices/*.md
+!notices/*.txt
+**/*_test.go

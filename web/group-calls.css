@@ -1,0 +1,153 @@
+/* Reuse Harmony's stage and screen controls. The roster stays compact while
+   the media element keeps its identity across mute and membership updates. */
+#stage.group-call{--ring:#191920}
+.group-call .call-who .summary{flex:1}
+.group-call .call-who #who{font-size:15px}
+.gc-symbol{display:grid;place-items:center;border-radius:13px;width:38px;height:38px;flex-shrink:0;background:#bda7ff1f;color:var(--lav)}
+#gc-members{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:11px}
+.gc-member{display:flex;gap:9px;align-items:center;min-width:0;border-radius:12px;padding:8px 11px;background:#ffffff08;border:1px solid var(--line)}
+.gc-member .summary b{font-size:13px;line-height:1.25}
+.gc-member .summary small{display:block;font-size:11.5px;font-variant-numeric:tabular-nums;line-height:1.4}
+.gc-member small i{display:inline-block;vertical-align:2px;background:#e2b373;width:6px;height:6px;border-radius:50%;margin-right:5px}
+.gc-member.connected small i{background:var(--green)}
+.gc-member.presenting{background:#b49af716;border-color:#bca9ff55}
+.gc-cast{color:var(--lav)}
+.gc-muted{color:var(--bad)}
+#gc-listen{display:block;font-size:13px;margin:9px auto 0}
+#stage.group-call #callbuttons .ib.selected{background:var(--lav);color:#251743}
+#stage.group-call #callbuttons .ib.off{background:#ed506526;color:#ff98a5}
+@media(max-width:1160px){
+ .gc-member{gap:6px;padding:8px}
+ .gc-member .avatar{--n:27px!important}
+}
+@media(min-width:741px) and (max-width:940px),(max-width:660px){
+ #gc-members{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row;gap:5px;margin-top:8px}
+ .gc-member{padding:6px 8px;gap:7px;border-radius:10px}
+ .gc-member .summary b{font-size:12.5px}
+ .gc-member .summary small{font-size:11px}
+}
+@media(max-width:740px){
+ .group-call .call-row{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .group-call .call-who{max-width:none;gap:7px}
+ .group-call .gc-symbol{width:30px;height:30px;border-radius:10px}
+ .group-call .call-who #who{font-size:14px}
+ .group-call #duration{font-size:11px}
+ #stage.group-call:not(:fullscreen) #picture{height:clamp(115px,28dvh,400px)}
+}
+@media(max-width:460px){
+ .group-call .gc-symbol{display:none}
+ .group-call #callbuttons{gap:3px}
+ .group-call #callbuttons .ib{width:32px}
+ .group-call .gc-member .avatar{--n:25px!important}
+}
+@media(max-width:360px){
+ .group-call #callbuttons .ib{width:29px}
+ .group-call #callbuttons svg{width:16px}
+ .gc-member{padding-inline:6px;gap:5px}
+}
+@media(max-height:560px){
+ #stage.group-call #gc-members{display:flex;overflow-x:auto}
+ .gc-member{flex:1 0 120px;padding:4px 7px}
+ #stage.group-call:not(:fullscreen) #picture{height:24dvh}
+ #stage.group-call:fullscreen #gc-members{display:none}
+}
+
+/* The preference can be on even when the current mic needs a fallback. */
+.noise-control{text-align:left}
+.noise-copy{display:flex;flex-direction:column;min-width:0;gap:2px}
+.noise-copy small{font-size:12px;line-height:1.35;font-weight:450}
+#noise-settings .noise-track{display:flex;align-items:center;width:35px;height:21px;border-radius:20px;background:#595866;padding:3px;transition:background-color .16s}
+.noise-track:before{content:"";width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003;transition:transform .16s}
+#noise-settings[aria-checked=true] .noise-track{background:var(--lav)}
+#noise-settings[aria-checked=true] .noise-track:before{transform:translateX(14px);background:#251743}
+#noise-settings[aria-checked=true]>svg{color:var(--lav)}
+#noise-settings[data-status=unavailable] small{color:#ffcc89}
+#noise-call{height:40px;width:88px;gap:6px;flex:none;border-radius:12px;background:#ffffff0e;color:#e3dfed}
+#noise-call b{font-size:12px;line-height:1.12;letter-spacing:-.02em}
+#noise-call small{font-size:11px;line-height:1.1;color:#bebaca;font-weight:550}
+#noise-call[aria-checked=true]{background:#392e53;color:#e2d5ff;box-shadow:inset 0 0 0 1px #bca9ff66}
+#noise-call[aria-checked=true] small{color:#d9caff}
+#noise-call[data-status=active] small{color:var(--green)}
+#noise-call[data-status=unavailable]{background:#493222;color:#ffe2bf;box-shadow:inset 0 0 0 1px #ffcc8950}
+#noise-call[data-status=unavailable] small{color:#ffd09a}
+#noise-call:hover{background:#49405d}
+@media(max-width:900px){
+ #noise-call{width:63px;text-align:center}
+ #noise-call>svg{display:none}
+}
+@media(max-width:740px){
+ #noise-call{height:36px;border-radius:10px}
+}
+@media(max-width:460px){
+ #stage:is([data-call-phase=incoming],[data-call-phase=joining]) .gc-symbol{display:grid}
+ #stage #callbuttons{gap:3px}
+ #stage #callbuttons .ib{width:32px}
+}
+@media(max-width:360px){
+ #stage #callbuttons .ib{width:29px}
+ #stage #callbuttons svg{width:16px}
+}
+@media(max-width:340px){
+ #stage #callbuttons{max-width:100%;flex-wrap:wrap;justify-content:flex-end}
+}
+@media(prefers-reduced-motion:reduce){
+ .noise-track:before{transition:none}
+}
+
+/* One speaker state drives both the call and the current voice directory. */
+.call-faces{display:flex;align-items:center;flex:none}
+#peericon,#selficon,.gc-symbol{position:relative}
+#peericon,#selficon{display:grid;border-radius:50%}
+#selficon{margin:15px 0 0 -7px;box-shadow:0 0 0 3px #13131a}
+#stage[data-call-phase=incoming] #selficon{display:none}
+#stage #duration{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-speaker]>.avatar:after{
+ content:"";position:absolute;inset:-2px;z-index:2;pointer-events:none;
+ border-radius:inherit;opacity:0;border:2px solid #d277ff;
+ box-shadow:0 0 0 1px #b349ff,0 0 7px #b349ffdc,0 0 15px #b349ff75,inset 0 0 5px #b349ff70
+}
+[data-speaker].speaking>.avatar:after{opacity:1}
+.call-faces .speaking{z-index:1}
+#stage .gc-member.speaking{
+ background:#b349ff18;border-color:#d277ff;
+ box-shadow:inset 0 0 0 1px #b349ff70,inset 0 0 14px #b349ff20,0 0 9px #b349ff42
+}
+#stage .gc-member.speaking .summary b,#voice-rooms .channel-users .speaking{color:#f6e3ff}
+#voice-rooms .channel-users .speaking{background:#b349ff1f}
+#voice-rooms .channel-users .speaking>.avatar:after{inset:-1.5px;box-shadow:0 0 5px #b349ff,0 0 10px #b349ff85}
+@media(max-width:900px){
+ #stage .call-who{gap:7px}
+ #stage #peericon .avatar{--n:32px!important}
+ #stage #selficon .avatar{--n:22px!important}
+}
+@media(max-width:740px){
+ #stage .call-row:has(#noise-call){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}
+ #stage .call-row:has(#noise-call) .call-who{max-width:none}
+}
+@media(max-width:410px){
+ #stage .call-row:has(#switch){display:flex;flex-wrap:wrap;gap:5px}
+ #stage .call-row:has(#switch) .call-who{width:100%}
+}
+@media(max-width:350px){
+ #stage .call-row:has(#shrink){display:flex;flex-wrap:wrap;gap:5px}
+ #stage .call-row:has(#shrink) .call-who{width:100%}
+}
+@keyframes harmony-call-enter{from{opacity:.2;transform:translateY(-5px)}}
+@keyframes harmony-member-enter{from{opacity:.25;transform:translateY(4px) scale(.985)}}
+@keyframes harmony-call-pulse{
+ 0%{opacity:.85;transform:scale(.97)}
+ 74%,100%{opacity:0;transform:scale(1.42)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #stage .call-row{animation:harmony-call-enter .22s cubic-bezier(.2,.8,.25,1)}
+ #stage .member-arrived,#voice-rooms .member-arrived{animation:harmony-member-enter .24s cubic-bezier(.2,.8,.25,1)}
+ #stage:is([data-call-phase=incoming],[data-call-phase=outgoing],[data-call-phase=joining],[data-call-phase=connecting],[data-call-phase=reconnecting]) :is(#peericon,.gc-symbol):before{
+  content:"";position:absolute;inset:-2px;border:2px solid #d277ff;border-radius:inherit;pointer-events:none;
+  animation:harmony-call-pulse 1.6s ease-out infinite
+ }
+ [data-speaker]>.avatar:after{transition:opacity .22s ease-out}
+ [data-speaker].speaking>.avatar:after{transition-duration:.075s}
+ #stage .gc-member{transition:border-color .13s,background-color .13s,box-shadow .13s}
+ #callbuttons button{transition:transform .14s ease,background-color .14s,color .14s,opacity .14s}
+ #callbuttons button:not(:disabled):active{transform:scale(.91);transition-duration:.05s}
+}

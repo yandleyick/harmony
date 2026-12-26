@@ -1,0 +1,22 @@
+name: harmony-local
+
+services:
+  harmony:
+    build: .
+    ports:
+      - "127.0.0.1:9394:9394"
+    environment:
+      # The container listens on its bridge. Only the host loopback is published.
+      HARMONY_ADDR: "0.0.0.0:9394"
+      HARMONY_ORIGIN: "http://127.0.0.1:9394"
+      HARMONY_ALLOW_LOOPBACK_ORIGIN: "1"
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  data:

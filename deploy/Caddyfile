@@ -1,0 +1,15 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$HARMONY_HOST} {
+	header -Server
+	# Harmony uploads large files in chunks of up to 8 MiB per request.
+	request_body {
+		max_size 9MiB
+	}
+	reverse_proxy 127.0.0.1:9394
+}

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Harmony",
+  "short_name": "Harmony",
+  "description": "Encrypted DMs and lobby, five four-person voice channels and 1080p screen sharing.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#15151b",
+  "theme_color": "#15151b",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
