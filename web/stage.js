@@ -86,11 +86,15 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   }
  }
  document.addEventListener('visibilitychange',visibility)
+ function label(el,text){
+  if(el.textContent!==text)el.textContent=text
+ }
  function duration(){
-  if(!$('#duration'))return
+  const el=$('#duration')
+  if(!el)return
   const s=Math.floor((Date.now()-(state.startedAt||Date.now()))/1000)
   const elapsed=String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.max(0,s%60)).padStart(2,'0')
-  $('#duration').textContent=({outgoing:state.picking?'Choosing screen…':'Calling…',incoming:'Incoming call',connecting:'Connecting…',reconnecting:'Reconnecting…',connected:elapsed+(state.remoteDeafened?' · Deafened':state.remoteMuted?' · Muted':'')})[state.phase]
+  label(el,({outgoing:state.picking?'Choosing screen…':'Calling…',incoming:'Incoming call',connecting:'Connecting…',reconnecting:'Reconnecting…',connected:elapsed+(state.remoteDeafened?' · Deafened':state.remoteMuted?' · Muted':'')})[state.phase])
  }
  function display(next){
   const prev=state
@@ -124,14 +128,14 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   }
   $('#inset').hidden=!both
   if(document.hidden)return
-  $('#displayinfo').textContent=(next.remoteScreen?p.name:'Your screen')+(next.height?' · '+next.height+'p':'')+(next.fps&&innerWidth>480?' · '+Math.round(next.fps)+' fps':'')
+  label($('#displayinfo'),(next.remoteScreen?p.name:'Your screen')+(next.height?' · '+next.height+'p':'')+(next.fps&&innerWidth>480?' · '+Math.round(next.fps)+' fps':''))
   $('#volume').hidden=!next.remoteSharingAudio
   $('#volume input').value=next.shareVolume
-  $('#who').textContent=p.name
+  label($('#who'),p.name)
   duration()
   const route=next.relay===true?next.region+' relay':next.relay===false?'Direct':config.relayOnly?next.region:config.region
   if(route!==routeLabel){$('#route span').innerHTML=icon('signal',16)+esc(route);routeLabel=route}
-  $('#route small').textContent=next.rtt==null?'Voice call':Math.round(next.rtt)+' ms RTT'
+  label($('#route small'),next.rtt==null?'Voice call':Math.round(next.rtt)+' ms RTT')
   const key=JSON.stringify([next.phase,next.muted,next.deafened,next.sharing,next.micPending,next.picking,!!picture,mini])
   if(ctrlKey===key)return
   ctrlKey=key

@@ -22,7 +22,7 @@ import (
 //go:embed web
 var assets embed.FS
 
-const version = "1.1.0"
+const version = "1.2.0"
 
 type configuration struct {
 	addr, dir, origin, region   string

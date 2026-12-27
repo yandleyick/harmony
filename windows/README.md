@@ -1,4 +1,4 @@
-# Harmony 0.2 Beta for Windows
+# Harmony 0.3 Beta for Windows
 
 **Desktop build 1.7.1**
 
@@ -6,7 +6,9 @@
 
 The official ZIP contains `Harmony.exe` signed by **^jUjU software (self-signed)** with a timestamp. **Windows may warn that the publisher is unverified.** The developer certificate does not establish a trusted Windows publisher. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
 
-Each three-minute test measured the sending app on the same Windows PC. Harmony used a local test client and Discord had a remote participant. See the [one-page report (PDF)](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live), [call and screen sharing data (CSV)](https://yandleyick.com/harmony/in-call.csv) and [benchmark guide with source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
+The launcher loads the selected server’s interface and call code in WebView2. Server 1.2.0 delivers Harmony 0.3 Beta through the same Windows build. Finish your call or upload and save drafts before reopening Harmony. The [0.2 and 0.3 comparison](https://yandleyick.com/harmony/active-windows.pdf) measures two-way audio and 1080p sharing with one viewer. The [data and verifier](https://yandleyick.com/harmony/active-windows.zip) let you check the numbers offline.
+
+**Earlier Harmony 0.2 and Discord measurements.** Each three-minute test measured the sending app on the same Windows PC. Harmony used a local test client and Discord had a remote participant. See the [one-page report (PDF)](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live), [call and screen sharing data (CSV)](https://yandleyick.com/harmony/in-call.csv) and [benchmark guide with source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
 
 ## Check your download
 

@@ -34,17 +34,23 @@ function attach(m) {
 }
 function level(m, now) {
   if (m.probe) {
-    let latest;
+    let latest, timestamp = -Infinity;
     try {
       for (const s of m.receiver.getSynchronizationSources()) {
-        // Synchronization sources can stay in the list for seconds after
-        // the last packet. Only consume recent samples on the same clock.
-        if (Number.isFinite(s.timestamp) && s.timestamp >= now - 160 && s.timestamp <= now + 5 &&
-            (!latest || s.timestamp > latest.timestamp)) latest = s;
+        // Some receivers report epoch milliseconds, others use the page
+        // clock. Compare and deduplicate on the page clock in both cases.
+        // Never treat an old source as new just because it was polled again.
+        const raw = s.timestamp;
+        if (!Number.isFinite(raw)) continue;
+        const time = raw > now + 5 ? raw - performance.timeOrigin : raw;
+        if (time >= 0 && time >= now - 160 && time <= now + 5 && time > timestamp) {
+          latest = s;
+          timestamp = time;
+        }
       }
     } catch { m.probe = false; }
     if (latest) {
-      const {timestamp, audioLevel} = latest;
+      const {audioLevel} = latest;
       if (Number.isFinite(audioLevel) && audioLevel >= 0 && audioLevel <= 1) {
         // A 60 ms Opus packet may be seen twice by the 40 ms polling loop.
         // One packet must not satisfy both attack samples or extend a hold.

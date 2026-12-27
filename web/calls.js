@@ -1,5 +1,6 @@
 import { manageMicrophone } from './noise.js';
 import { captureShare, shareAudioRate, setShareDescription } from './share-audio.js';
+import { shareVideo, checkShareCodec } from './share-video.js';
 import { voiceTrack, forgetSpeaker } from './speaking.js';
 // One active call per tab. A tab ID keeps the first answer in control even
 // when signaling is delivered to several devices signed in to the same user.
@@ -107,6 +108,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
     if (tellPeer && (c.invited || !c.caller)) {
       signal(c, c.state.phase === 'incoming' ? 'reject' : 'hangup', {}, c.caller ? null : c.otherTab);
     }
+    c.codec?.close();
     c.pc?.close();
     forgetSpeaker(selfId);
     forgetSpeaker(c.peerId);
@@ -170,6 +172,8 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
     s.remoteMuted = data.muted !== false;
     s.remoteDeafened = data.deafened === true;
     c.remoteSharing = data.sharing === true;
+    c.codec?.update(c.remoteSharing);
+    c.codec?.receive(data);
     s.remoteSharingAudio = c.remoteSharing && data.sharingAudio === true;
     s.remoteScreen = c.remoteSharing ? c.remoteVideo || null : null;
     resetSize(c);
@@ -187,7 +191,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
 
   function sendState(c) {
     const { muted, deafened, sharing, sharingAudio } = c.state;
-    signal(c, 'state', { muted, deafened, sharing, sharingAudio });
+    signal(c, 'state', { muted, deafened, sharing, sharingAudio, ...c.codec?.fields() });
   }
 
   function mediaTracks(c) {
@@ -204,6 +208,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
       if (sender.track === track) return;
       try {
         await sender.replaceTrack(track);
+        if (i === 1) c.codec.update();
       } catch {
         if (call !== c || track !== mediaTracks(c)[i]) return;
         if (!track) return; // Already stopped locally
@@ -325,15 +330,18 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
         || rows.find(r => r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated);
       const local = reports.get(pair?.localCandidateId);
       const remote = reports.get(pair?.remoteCandidateId);
+      const { relay, rtt, width, height, fps } = s;
       s.rtt = Number.isFinite(pair?.currentRoundTripTime) ? Math.round(pair.currentRoundTripTime * 1000) : null;
       s.relay = local?.candidateType === 'relay' || remote?.candidateType === 'relay' ? true :
         local?.candidateType && remote?.candidateType ? false : null;
       const type = s.remoteScreen ? 'inbound-rtp' : 'outbound-rtp';
       const video = (s.remoteScreen || s.sharing) && rows.find(r => r.type === type && r.kind === 'video');
+      if (s.sharing) void checkShareCodec(c.slots?.[1].sender, reports,
+        rows.find(r => r.type === 'outbound-rtp' && r.kind === 'video'));
       s.width = video?.frameWidth ?? null;
       s.height = video?.frameHeight ?? null;
       s.fps = video?.framesPerSecond ?? null;
-      publish();
+      if (s.relay !== relay || s.rtt !== rtt || s.width !== width || s.height !== height || s.fps !== fps) publish();
     } catch { /* Stats are optional. */ }
     finally { c.sampling = false; }
   }
@@ -401,6 +409,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
       throw new Error('Incompatible media layout');
     }
     c.slots = slots;
+    c.codec = shareVideo(slots[1], () => { if (call === c) sendState(c); });
     for (const slot of slots) {
       slot.direction = 'sendrecv';
       if (slot === slots[2]) continue; // Allow adaptive buffering for music.
@@ -438,6 +447,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
           p.degradationPreference = 'maintain-resolution';
         }
         await sender.setParameters(p);
+        if (i === 1) c.codec.update(c.remoteSharing);
       } catch { /* The browser can retain its adaptive defaults. */ }
     }));
   }

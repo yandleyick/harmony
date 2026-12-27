@@ -19,7 +19,7 @@ Harmony Desktop stores the server names, addresses and current selection in a lo
 | Search | The unlocked tab searches decrypted history locally. A server can observe requests for history. |
 | Account keys | The client generates a long-lived key pair. It stores a password-encrypted key backup on the server. Sign-in uses a separate derivation and a server-side bcrypt verifier. |
 
-The client uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) and Web Crypto. The two password derivations use PBKDF2-HMAC-SHA256 with 600,000 iterations and separate salts. See [key handling](https://github.com/yandleyick/harmony/blob/v1.1.0/web/privacy.js), [group messages](https://github.com/yandleyick/harmony/blob/v1.1.0/web/group-messages.js) and [lobby messages](https://github.com/yandleyick/harmony/blob/v1.1.0/web/community-messages.js).
+The client uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) and Web Crypto. The two password derivations use PBKDF2-HMAC-SHA256 with 600,000 iterations and separate salts. See [key handling](https://github.com/yandleyick/harmony/blob/v1.2.0/web/privacy.js), [group messages](https://github.com/yandleyick/harmony/blob/v1.2.0/web/group-messages.js) and [lobby messages](https://github.com/yandleyick/harmony/blob/v1.2.0/web/community-messages.js).
 
 ## Where trust is required
 

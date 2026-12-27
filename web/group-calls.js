@@ -411,18 +411,22 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     $('#picture').ondblclick = () => $('#full').click();
   }
 
+  function label(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   function duration(c) {
     const el = $('#duration');
     if (!el) return;
     if (c.phase === 'incoming') {
-      el.textContent = (user(c.room.initiator)?.name || 'A member') + ' started a call';
+      label(el, (user(c.room.initiator)?.name || 'A member') + ' started a call');
     } else if (c.phase === 'joining') {
-      el.textContent = c.picking ? 'Choosing screen…' : publicChannel(c.id) ? 'Joining channel…' : 'Joining group call…';
+      label(el, c.picking ? 'Choosing screen…' : publicChannel(c.id) ? 'Joining channel…' : 'Joining group call…');
     } else {
       const seconds = Math.max(0, Math.floor((Date.now() - c.room.startedAt) / 1000));
       const clock = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
       const n = c.room.participants.length;
-      el.textContent = clock + ' · ' + (n > 1 ? n + ' in call' : 'Waiting for others');
+      label(el, clock + ' · ' + (n > 1 ? n + ' in call' : 'Waiting for others'));
     }
   }
 
@@ -494,10 +498,10 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     const peers = [...(c.mesh?.peers.values() || [])];
     const stats = remote || peers.find(p => p.height);
     const height = video.videoHeight || stats?.height;
-    $('#displayinfo').textContent = (remote ? user(remote.id).name : 'Your screen') +
-      (height ? ' · ' + height + 'p' : '') + (stats?.fps && innerWidth > 480 ? ' · ' + Math.round(stats.fps) + ' fps' : '');
+    label($('#displayinfo'), (remote ? user(remote.id).name : 'Your screen') +
+      (height ? ' · ' + height + 'p' : '') + (stats?.fps && innerWidth > 480 ? ' · ' + Math.round(stats.fps) + ' fps' : ''));
     $('#volume').hidden = !remote?.hasSound;
-    $('#who').textContent = user(c.id)?.name || 'Group call';
+    label($('#who'), user(c.id)?.name || 'Group call');
     $('#gc-listen').hidden = !peers.some(p => p.blocked);
     const relayed = config.relayOnly || peers.some(p => p.relay);
     const route = relayed ? (c.room?.region || region()) + ' relay' : 'Direct';

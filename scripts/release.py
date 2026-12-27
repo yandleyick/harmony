@@ -19,7 +19,7 @@ VERSION = re.search(r'^const version = "(\d+\.\d+\.\d+)"$', (ROOT / 'main.go').r
 TARGETS = ('windows-amd64', 'windows-arm64', 'linux-amd64', 'linux-arm64', 'macos-arm64', 'macos-amd64')
 DOCS = (
     'LICENSE', 'THIRD_PARTY.md', 'README.md', 'SECURITY.md', 'drive_backup.md',
-    'docs/server.md', 'docs/guide.md', 'docs/preview.png', 'deploy/README.md',
+    'docs/server.md', 'docs/guide.md', 'docs/0.3.md', 'tests/screen-codec.md', 'docs/preview.png', 'deploy/README.md',
     'driveapi/README.md', 'windows/README.md', 'windows/THIRD-PARTY.txt',
     'CONTRIBUTING.md', 'tests/browser/README.md',
     'notices/bbolt.txt', 'notices/dm-license.txt', 'notices/go-additional.txt',

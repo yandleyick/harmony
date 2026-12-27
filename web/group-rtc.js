@@ -1,5 +1,6 @@
 import { voiceTrack, forgetSpeaker } from './speaking.js';
 import { shareAudioRate, setShareDescription } from './share-audio.js';
+import { shareVideo, checkShareCodec } from './share-video.js';
 // A distinct, authenticated connection per pair. The lower user ID is
 // always the offerer, including after ICE restarts. Rejoining creates a
 // new session ID and invalidates all descriptions from the previous one.
@@ -33,6 +34,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
   function closePeer(p) {
     peers.delete(p.id);
     forgetSpeaker(p.id);
+    p.codec?.close();
     clearTimeout(p.recover);
     p.pc?.close();
     for (const audio of [p.voice, p.sound]) {
@@ -64,7 +66,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
     const { muted, deafened, screen } = local();
     const track = screen?.getAudioTracks()[0];
     const sound = room.presenter === me && track?.readyState === 'live' && track !== p.rejectedSound;
-    send(p, 'state', { muted, deafened, sound });
+    send(p, 'state', { muted, deafened, sound, ...p.codec?.fields() });
   }
 
   function play(p, element) {
@@ -84,6 +86,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
     voiceTrack(p.id, receiver.track, p.voice.muted || p.deafened, receiver);
     // A mute or share flag from the peer alone cannot grant the screen.
     p.slots[1].receiver.track.enabled = presenting;
+    p.codec.update(presenting);
     p.slots[2].receiver.track.enabled = presenting && p.hasSound;
     p.sound.muted = deafened || !presenting || !p.hasSound;
     p.sound.volume = volume;
@@ -111,8 +114,10 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
         p.rejectedSound = null;
       }
       if (sender.track === track) return;
-      try { await sender.replaceTrack(track); }
-      catch (error) {
+      try {
+        await sender.replaceTrack(track);
+        if (i === 1) p.codec.update();
+      } catch (error) {
         if (!current(p) || track !== tracks()[i]) return;
         if (i === 0 && track && fallbackMic?.(track)) return;
         if (i === 2 && track) {
@@ -142,6 +147,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
       throw Error('Unexpected media layout');
     }
     p.slots = slots;
+    p.codec = shareVideo(slots[1], () => flags(p));
     for (const slot of slots) {
       slot.direction = 'sendrecv';
       if (slot === slots[2]) continue; // Allow adaptive buffering for music.
@@ -175,6 +181,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
           options.degradationPreference = 'maintain-resolution';
         }
         await sender.setParameters(options);
+        if (i === 1) p.codec.update();
       } catch { /* Keep the platform's adaptive rate control. */ }
     }));
   }
@@ -286,6 +293,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
       p.deafened = body.deafened === true;
       p.hasSound = body.sound === true;
       playback(p);
+      p.codec?.receive(body);
       changed();
     } else if (body.kind === 'ice' && typeof body.candidate?.candidate === 'string') {
       queue(p, () => addCandidate(p, body.candidate));
@@ -327,13 +335,16 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
         || rows.find(r => r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated);
       const local = report.get(pair?.localCandidateId);
       const remote = report.get(pair?.remoteCandidateId);
+      const { relay, rtt, height, fps } = p;
       p.relay = local?.candidateType === 'relay' || remote?.candidateType === 'relay';
       p.rtt = Number.isFinite(pair?.currentRoundTripTime) ? Math.round(pair.currentRoundTripTime * 1000) : null;
       const flow = room.presenter === me ? 'outbound-rtp' : 'inbound-rtp';
       const video = rows.find(r => r.kind === 'video' && r.type === flow);
+      if (flow === 'outbound-rtp') void checkShareCodec(p.slots?.[1].sender, report, video);
       p.height = video?.frameHeight;
       p.fps = video?.framesPerSecond;
-      changed();
+      // Media checks run on every sample. Only redraw tiles when their values change.
+      if (p.relay !== relay || p.rtt !== rtt || p.height !== height || p.fps !== fps) changed();
     } catch { /* Stats are optional. */ }
     finally { p.sampling = false; }
   }

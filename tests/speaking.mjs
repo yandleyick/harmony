@@ -40,7 +40,7 @@ function sandbox(t) {
   }
   class MediaStream { constructor(tracks) { this.tracks = tracks; } }
   for (const [key, value] of Object.entries({
-    document, AudioContext, MediaStream, performance: { now: () => now },
+    document, AudioContext, MediaStream, performance: { now: () => now, timeOrigin: 1798256455898.5 },
     setInterval(fn, ms) { assert.equal(ms, 40); timers.set(fn, fn); return fn; },
     clearInterval(fn) { timers.delete(fn); },
   })) {
@@ -63,6 +63,7 @@ function sandbox(t) {
     setAudio(v) { audio = v; },
     hide(v) { document.hidden = v; document.dispatchEvent(new Event('visibilitychange')); },
     packet(audioLevel, age = 0) { return { timestamp: now - age, audioLevel }; },
+    epoch(audioLevel, age = 0) { return { timestamp: performance.timeOrigin + now - age, audioLevel }; },
     write(...values) { packets = values; tick(); },
   };
 }
@@ -122,6 +123,64 @@ check('RTP silence, mic mute and UI refresh never change playout or create an an
   refreshSpeakers();
   assert.equal(s.flags.peer, true);
   assert.equal(s.counters.analysers, 0);
+});
+
+check('epoch timestamps use fresh levels without constructing or polling a Web Audio graph', s => {
+  voiceTrack('peer', s.track, false, s.receiver);
+  const first = s.epoch(.2);
+  s.write(first);
+  s.write(first);
+  assert.ok(!s.flags.peer, 'one packet cannot trigger speech');
+  for (let i = 0; i < 50; i++) {
+    s.write(s.epoch(.2));
+    assert.ok(s.flags.peer);
+  }
+  s.tick(5);
+  assert.ok(s.flags.peer);
+  s.tick();
+  assert.equal(s.flags.peer, false, 'a stale packet cannot prolong speech');
+  s.write(s.epoch(.3)); s.write(s.epoch(.4));
+  assert.ok(s.flags.peer);
+  s.write(s.epoch(0)); s.tick(6);
+  assert.equal(s.flags.peer, false);
+  assert.equal(s.contexts.length, 0);
+  assert.equal(s.counters.reads, 0);
+});
+
+check('freshness and source ordering are independent of timestamp representation', s => {
+  voiceTrack('peer', s.track, false, s.receiver);
+  s.write(s.epoch(.2, 9000), s.epoch(.2, -46), s.packet(0));
+  s.write(s.epoch(.2, 121), s.packet(.2, -46), s.epoch(0));
+  assert.ok(!s.flags.peer, 'reject timestamps older than 160 ms or over 5 ms ahead');
+  s.write(s.epoch(0, 50), s.packet(.25));
+  s.write(s.packet(.25), s.epoch(0, 50));
+  assert.equal(s.flags.peer, true, 'newest wins even when older raw value is larger');
+  s.write(s.epoch(.25, 120));
+  s.tick(6);
+  assert.equal(s.flags.peer, false);
+  s.write(s.epoch(.2, -45)); s.write(s.epoch(.3, -45));
+  assert.equal(s.flags.peer, true);
+  assert.equal(s.contexts.length, 0);
+});
+
+check('unrecognized clocks fall back and a late valid epoch packet releases only the meter', s => {
+  const filter = useCallAudio();
+  try {
+    voiceTrack('peer', s.track, false, s.receiver);
+    for (let i = 0; i < 5; i++) {
+      s.write({timestamp: 500000.25 + i * 40, audioLevel: 0}, {timestamp: NaN, audioLevel: .4});
+    }
+    assert.equal(s.flags.peer, true);
+    assert.equal(s.counters.analysers, 1);
+    const before = s.counters.reads;
+    s.write(s.epoch(.2));
+    assert.equal(s.counters.disconnected, 1);
+    assert.equal(filter.context.state, 'running');
+    s.tick(12);
+    assert.equal(s.flags.peer, false);
+    assert.equal(s.counters.reads, before);
+    assert.equal(s.counters.analysers, 1);
+  } finally { filter.release(); }
 });
 
 check('missing or invalid RTP levels use one stable fallback, even during silence', s => {
