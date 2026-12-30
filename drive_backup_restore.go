@@ -43,6 +43,7 @@ type backupRestore struct {
 	used                       int64
 	owners                     int
 	phase                      int
+	policies                   bool
 	driveRoot                  string
 	profileOwner               string
 	skipProfile                bool
@@ -298,7 +299,7 @@ func (r *backupRestore) restoreLinks(tx *bolt.Tx, links []backupLink) error {
 
 func (r *backupRestore) readSnapshot(db *bolt.DB, scan *bufio.Scanner) error {
 	if err := db.Update(func(tx *bolt.Tx) error {
-		for _, name := range []string{meta, accounts, names, sessions, invites, conversations, summaries, uploads, files, garbage, profiles, profileKeys, groupRecords, groupSets, groupRoster, groupTransfers, driveLocations} {
+		for _, name := range []string{meta, accounts, names, sessions, invites, conversations, summaries, uploads, files, garbage, profiles, profileKeys, groupRecords, groupSets, groupRoster, groupTransfers, driveLocations, blocks} {
 			if _, err := tx.CreateBucket([]byte(name)); err != nil {
 				return err
 			}
@@ -341,11 +342,19 @@ func (r *backupRestore) readSnapshot(db *bolt.DB, scan *bufio.Scanner) error {
 const (
 	snapshotAccounts = 1 + iota
 	snapshotGroups
+	snapshotBlocks
 	snapshotProfiles
 	snapshotLobby
 	snapshotChats
 	snapshotDone
 )
+
+// Temporarily banned accounts still own their read cursors and profile keys.
+// A restore must preserve them until the administrator lifts the ban.
+func backupMember(tx *bolt.Tx, uid string) bool {
+	a, err := get[account](tx, accounts, uid)
+	return err == nil && !a.User.Revoked
+}
 
 func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 	var row backupRecord
@@ -356,20 +365,20 @@ func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 		if !backupHash(row.Key) {
 			return backupInvalid
 		}
-		switch row.Kind {
-		case backupVersion:
-			if row.Enrollment != "" {
-				return backupInvalid
-			}
-		case publicBackupVersion:
+		r.policies = row.Kind == policyBackupVersion
+		if !r.policies && row.Kind != backupVersion && row.Kind != publicBackupVersion {
+			return backupInvalid
+		}
+		if row.Kind == backupVersion && row.Enrollment != "" || row.Kind == publicBackupVersion && row.Enrollment == "" {
+			return backupInvalid
+		}
+		if row.Enrollment != "" {
 			if row.Enrollment != enrollmentOpen && row.Enrollment != enrollmentPaused {
 				return backupInvalid
 			}
 			if err := tx.Bucket([]byte(meta)).Put([]byte(enrollmentKey), []byte(row.Enrollment)); err != nil {
 				return err
 			}
-		default:
-			return backupInvalid
 		}
 		if row.DriveRoot != "" && (len(row.DriveRoot) > 256 || !encoded(row.DriveRoot)) {
 			return backupInvalid
@@ -386,6 +395,12 @@ func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 		var a account
 		if r.phase != snapshotAccounts || json.Unmarshal(row.Body, &a) != nil || !validID(row.Key) || a.User.ID != row.Key ||
 			!key32(a.User.PublicKey) || a.User.Name == "" || a.User.Owner && a.User.Revoked || tx.Bucket([]byte(accounts)).Get([]byte(row.Key)) != nil {
+			return backupInvalid
+		}
+		restricted := a.Banned || a.Muted || a.Deafened
+		if a.User.Admin || a.User.Banned || a.User.ServerMuted || a.User.ServerDeafened ||
+			(a.Admin || restricted) && (!r.policies || a.User.Revoked) ||
+			restricted && (a.Admin || a.User.Owner) {
 			return backupInvalid
 		}
 		if a.User.Revoked {
@@ -431,6 +446,13 @@ func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 			return err
 		}
 		return put(tx, groupRecords, g.ID, g)
+	case "block":
+		b := tx.Bucket([]byte(blocks))
+		if !r.policies || r.phase > snapshotBlocks || !validBackupBlock(tx, row.Key) || b.Get([]byte(row.Key)) != nil {
+			return backupInvalid
+		}
+		r.phase = snapshotBlocks
+		return b.Put([]byte(row.Key), []byte{1})
 	case "profile":
 		if r.phase > snapshotProfiles {
 			return backupInvalid
@@ -438,7 +460,7 @@ func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 		r.phase = snapshotProfiles
 		return r.restoreProfile(tx, row)
 	case "grant":
-		if r.phase != snapshotProfiles || r.profileOwner == "" || activeAccount(tx, row.Key) != nil || !encrypted(row.Wrap, 1024) {
+		if r.phase != snapshotProfiles || r.profileOwner == "" || !backupMember(tx, row.Key) || !encrypted(row.Wrap, 1024) {
 			return backupInvalid
 		}
 		if r.skipProfile {
@@ -473,7 +495,7 @@ func (r *backupRestore) apply(tx *bolt.Tx, line []byte) error {
 		}
 		if r.phase == snapshotChats {
 			for i, uid := range r.members {
-				if activeAccount(tx, uid) != nil {
+				if !backupMember(tx, uid) {
 					continue
 				}
 				if err := put(tx, summaries, uid+backupPeer(r.chat, r.members, i), r.states[i]); err != nil {
@@ -543,7 +565,7 @@ func (r *backupRestore) restoreProfile(tx *bolt.Tx, row backupRecord) error {
 			return backupInvalid
 		}
 		f := row.Links[index].File
-		if f.File.ID != slot.id || f.From != row.Key || f.To != "" || f.Profile != slot.name {
+		if f.File.ID != slot.id || f.From != row.Key || f.To != "" || f.Profile != slot.name || f.Audience != "" {
 			return backupInvalid
 		}
 		index++
@@ -573,6 +595,32 @@ func (r *backupRestore) restoreMessage(tx *bolt.Tx, row backupRecord) error {
 		string(conversationKey(m.From, m.To)) != r.chat {
 		return backupInvalid
 	}
+	if m.Audience != "" && (!r.policies || !validGroupID(m.To)) {
+		return backupInvalid
+	}
+	if r.policies && validGroupID(m.To) {
+		recipients, err := groupEnvelopeRecipients(m.Text)
+		if err != nil || !slices.Contains(recipients, m.From) {
+			return backupInvalid
+		}
+		for _, uid := range recipients {
+			if !slices.Contains(r.members, uid) {
+				return backupInvalid
+			}
+		}
+		if m.Audience != audienceForGroup(tx, m.To, recipients) {
+			// Pre-0.4 posts can omit permanently revoked members, but
+			// never a member who could sign in again after an unban.
+			if m.Audience != "" {
+				return backupInvalid
+			}
+			for _, uid := range r.members {
+				if !slices.Contains(recipients, uid) && backupMember(tx, uid) {
+					return backupInvalid
+				}
+			}
+		}
+	}
 	b := tx.Bucket([]byte(conversations)).Bucket([]byte(r.chat))
 	seq, err := strconv.ParseUint(m.ID[:16], 16, 64)
 	if err != nil || seq == 0 || seq > b.Sequence() {
@@ -584,7 +632,7 @@ func (r *backupRestore) restoreMessage(tx *bolt.Tx, row backupRecord) error {
 			return backupInvalid
 		}
 		f := row.Links[0].File
-		if f.File != *m.File || f.From != m.From || f.To != m.To || f.Profile != "" {
+		if f.File != *m.File || f.From != m.From || f.To != m.To || f.Profile != "" || f.Audience != m.Audience {
 			return backupInvalid
 		}
 		if err := r.restoreLinks(tx, row.Links); err != nil {
@@ -598,6 +646,9 @@ func (r *backupRestore) restoreMessage(tx *bolt.Tx, row backupRecord) error {
 		return backupInvalid
 	}
 	for i, uid := range r.members {
+		if hiddenGroupPost(tx, uid, &m) {
+			continue
+		}
 		r.states[i].Last = &m
 		if uid != m.From && m.ID > r.states[i].Read {
 			r.states[i].Unread++

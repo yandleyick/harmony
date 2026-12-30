@@ -10,7 +10,7 @@ function sandbox(t) {
   const $ = query => {
     if (!nodes.has(query)) nodes.set(query, Object.assign(new EventTarget(), {
       querySelector: $, querySelectorAll: () => [], replaceChildren() {}, setAttribute() {},
-      classList: { add() {}, remove() {} }, async play() {},
+      classList: { add() {}, remove() {}, toggle() {} }, async play() {},
     }));
     return nodes.get(query);
   };
@@ -140,6 +140,50 @@ test('hidden group calls enforce share and membership rules but skip participant
     assert.equal(commands.at(-1), 'leave');
     assert.equal(timers.size, 0);
   } finally { call.destroy(); }
+});
+
+test('channel policy overrides peer flags and closes only blocked connections while hidden', async t => {
+  const { hide, peers } = sandbox(t);
+  const { groupMesh } = await import('../web/group-rtc.js');
+  const mic = {kind:'audio'}, video = {kind:'video'}, sound = {kind:'audio', readyState:'live'};
+  const screen = {getAudioTracks: () => [sound], getVideoTracks: () => [video]};
+  const room = {region:'Direct', participants:['me','peer','third'], sessions:{me:'a',peer:'b',third:'c'}};
+  const mesh = groupMesh({
+    me:'me', channel:true, relayOnly:false, iceServers:async () => [], signal() {},
+    local:() => ({mic,screen,volume:.75,muted:false,deafened:false}), changed() {}, failed:assert.fail,
+  });
+  const announce = () => mesh.receive('peer', {kind:'state',src:'b',dst:'a',muted:false,sound:true});
+  const senders = pc => pc.slots.map(slot => slot.sender.track);
+  const receiving = pc => pc.slots.map(slot => slot.receiver.track.enabled);
+  try {
+    mesh.sync({...room, presenter:'peer'});
+    await settle();
+    const [one,two] = peers, peer = mesh.peers.get('peer');
+    announce();
+    assert.deepEqual(receiving(one), [true,true,true]);
+    assert.equal(peer.sound.volume, .75);
+    hide(true);
+    mesh.sync({...room, presenter:'peer', audioOnly:true});
+    announce();
+    assert.deepEqual(receiving(one), [true,false,true]);
+    mesh.sync({...room, serverMuted:['peer']});
+    announce();
+    assert.deepEqual(receiving(one), [false,false,false]);
+    assert.ok(peer.voice.muted && peer.sound.muted && !peer.sound.srcObject);
+    mesh.sync({...room, presenter:'me', audioOnly:true});
+    await settle();
+    assert.deepEqual(senders(one), [mic,null,sound]);
+    assert.deepEqual(receiving(one), [true,false,false]);
+    mesh.sync({...room, serverMuted:['me']});
+    await settle();
+    assert.deepEqual(senders(one), [null,null,null]);
+    mesh.sync({...room, unavailable:['peer']});
+    announce();
+    await settle();
+    assert.ok(one.closed && !two.closed && !peer.voice.srcObject && !peer.sound.srcObject);
+    assert.deepEqual([...mesh.peers.keys()], ['third']);
+    assert.deepEqual(senders(two), [mic,null,null]);
+  } finally { mesh.close(); }
 });
 
 test('collapsing or hiding the DM preview leaves screen video and sound sending', async t => {

@@ -3,13 +3,20 @@ import { useCallAudio } from './audio-graph.js';
 // One local microphone per tab, shared by all peers in the current call.
 // The preference is per device. No audio leaves the existing WebRTC voice slot.
 const key = 'harmony.rnnoise.v1';
+const strengthKey = 'harmony.rnnoise.strength.v1';
+const strengths = ['standard', 'strong', 'maximum'];
+let strength = 'standard';
+try {
+  const value = globalThis.window?.localStorage?.getItem(strengthKey);
+  if (strengths.includes(value)) strength = value;
+} catch {}
 const subscribers = new Set();
 const worklets = new WeakMap();
 let enabled = false, current, compiled;
 try { enabled = globalThis.window?.localStorage?.getItem(key) === 'on'; } catch {}
 
 export function noiseState() {
-  return { enabled, status: enabled ? (current?.status || 'ready') : 'off' };
+  return { enabled, strength, status: enabled ? (current?.status || 'ready') : 'off' };
 }
 export function subscribeNoise(listener) {
   subscribers.add(listener);
@@ -27,6 +34,15 @@ export function setNoiseEnabled(value) {
   try { globalThis.window?.localStorage?.setItem(key, value ? 'on' : 'off'); } catch {}
   if (current) current.reconfigure();
   else notify();
+}
+
+export function setNoiseStrength(value) {
+  if (!strengths.includes(value)) return;
+  strength = value;
+  try { globalThis.window?.localStorage?.setItem(strengthKey, value); } catch {}
+  // Adjust the already running processor. No track swap or raw mic gap.
+  current?.strength(strength);
+  notify();
 }
 
 async function loadModel() {
@@ -86,6 +102,7 @@ export function manageMicrophone(raw, initialMute, changed, ended) {
   const session = {
     status: 'ready',
     reconfigure,
+    strength(value) { pipe?.node?.port.postMessage({strength: value}); },
     setMuted(next) {
       const toggled = muted !== !!next;
       muted = !!next;
@@ -148,7 +165,7 @@ export function manageMicrophone(raw, initialMute, changed, ended) {
     candidate.source = context.createMediaStreamSource(new MediaStream([raw]));
     const node = candidate.node = new AudioWorkletNode(context, 'harmony-rnnoise', {
       numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit',
-      outputChannelCount: [1], processorOptions: {module, muted},
+      outputChannelCount: [1], processorOptions: {module, muted, strength},
     });
     candidate.sink = context.createMediaStreamDestination();
     candidate.sink.channelCount = 1;

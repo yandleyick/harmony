@@ -2,6 +2,7 @@ import {groupCodec,describeGroup,refreshGroup,isGroup} from './group-messages.js
 import {groupIcon,groupPicker,roster,groupActivity} from './groups.js'
 import {mountGroupCalls} from './group-calls.js'
 import {mountCommunity} from './community.js'
+import {mountModeration} from './moderation.js'
 import {mountProfiles} from './profiles.js'
 import {installOption,wireInstall} from './install.js'
 import {noiseControl,wireNoiseControl} from './noise-controls.js'
@@ -20,13 +21,15 @@ let config,keys,me,profiles,peer='',messages=[],calls,uploads,socket,exiting=fal
 let keepBottom=true,reading='',reconnectId,region=''
 let finder,groupCalls,viewingPast=false,jumpTimer,refreshing,refreshAgain=false
 let community,previousDM=''
-let invites
+let invites,policy,policyTimer
 const publicHost=()=>!!(me?.owner&&config?.enrollment)
 const canInvite=()=>!me?.directOnly&&(config?.invites?.limit>0||publicHost())
 const inviteLabel=()=>publicHost()?'Manage signups':'Invite a friend'
 const visibleContact=u=>u.id!==me.id&&(me.directOnly?!!u.owner:!u.directOnly||me.owner)
 const pendingRooms=new Map()
-const conversations=()=>[...groups.values(),...people.values()]
+const conversations=()=>[...groups.values(),...people.values()].filter(p=>!p.blocked)
+const canContact=p=>!!p&&!p.revoked&&!p.blocked&&!p.unavailable
+const canGroup=p=>canContact(p)&&!p.directOnly
 const user=(id=peer)=>id===me.id?me:people.get(id)||groups.get(id)
 const portrait=(p,n)=>p.group?groupIcon(p,user,me,n):avatar(p,n,n!==58)
 const groupLabel=p=>p.archived?'Archived group':p.call?`${p.call.participants.length} in call`:`${p.activeMembers.length} members`
@@ -37,7 +40,7 @@ function ingestGroup(raw){
  if(me.directOnly)return
  const g=describeGroup(raw,me,user,groups.get(raw.id))
  if(!g)return
- if(raw.last)g.last=keys.message(g,raw.last)
+ if(raw.last&&!user(raw.last.from)?.blocked)g.last=keys.message(g,raw.last)
  groups.set(g.id,g)
  return g
 }
@@ -51,7 +54,7 @@ function newGroup(){
 }
 function encode(id,text,file){
  const other=user(id)
- if(!other||other.revoked)throw Error('This member is unavailable.')
+ if(!canContact(other))throw Error('This member is unavailable.')
  if(other.group)return keys.sealGroup(other,text,file)
  let box=keys.seal(other,'dm',{text,file})
  if(box.length>32000&&file?.poster){
@@ -65,7 +68,8 @@ const fail=e=>notice(e.message)
 function ingest(u){
  if(!visibleContact(u))return
  const p={...u,changed:!keys.pin(u)}
- if(u.last)p.last=keys.message(p,u.last)
+ if(u.blocked){delete p.last;p.unread=0}
+ else if(u.last)p.last=keys.message(p,u.last)
  people.set(p.id,p)
 }
 // Compare only rows already known when the request started. A new contact or
@@ -83,7 +87,52 @@ async function directory(){
  }
  return data
 }
+function syncPolicies(data){
+ let changed=false,blocked=false
+ for(const key of ['admin','serverMuted','serverDeafened']){
+  if(!!me[key]!==!!data.me[key])changed=true
+  me[key]=!!data.me[key]
+ }
+ for(const next of data.users){
+  const old=people.get(next.id)
+  if(!old)continue
+  if(!!old.blocked!==!!next.blocked)blocked=true
+  if(['blocked','unavailable','admin','serverMuted','serverDeafened','banned','revoked'].some(k=>!!next[k]!==!!old[k]))changed=true
+  if(canContact(old)&&!canContact(next)){
+   // Match the actual call, including while the screen picker is open.
+   calls?.peerUnavailable(next.id)
+   uploads?.cancelFor(next.id)
+  }
+ }
+ return {changed,blocked}
+}
+function applyPolicies({changed,blocked}){
+ if(!changed)return
+ policy?.sync()
+ profiles?.policyChanged()
+ if(modal.open&&$('#storage'))settings()
+ if(modal.open&&$('#group-picker'))$('#filter-members').dispatchEvent(new Event('input'))
+ if(modal.open&&$('#new-group'))newMessage()
+ if(!blocked)return
+ // Existing shared rosters stay intact for encryption. Drop local decrypted
+ // previews, attachments and search results before fetching visible history.
+ community?.policyChanged()
+ if(user(previousDM)?.blocked)previousDM=''
+ if(!user()?.blocked&&!user()?.group)return
+ finder?.close();viewingPast=false;loadingOlder=false;request++
+ messages=[];keepBottom=true
+ $('#history-top').replaceChildren();stream.replaceChildren()
+ if(modal.open&&modal.matches('.lightbox,.shared-files'))modal.close()
+ releaseAttachments()
+ if(user()?.blocked){
+  drafts.set(peer,draft.value)
+  peer='';draft.value='';$('#emojis').hidden=true;$('#drop').hidden=true
+  uploads?.render();blank()
+  if(phone.matches)back()
+ }else loadThread()
+}
 function refreshPeople(data){
+ const changes=syncPolicies(data)
  config.invites=data.invites
  config.enrollment=data.enrollment
  $('#invite').hidden=!canInvite()
@@ -103,9 +152,11 @@ function refreshPeople(data){
  for(const u of data.users)ingest(u)
  for(const g of data.groups||[])ingestGroup(g)
  profiles?.sync()
+ applyPolicies(changes)
  groupCalls?.refresh?.()
  renderList()
  renderBar()
+ if(!peer)blank()
  if(oldPause!==config.transferPause){
   if(config.transferPause)notice(config.transferPause)
   else if(oldPause)notice('Calls and file transfers are available again.')
@@ -125,7 +176,7 @@ function title(){
 }
 function renderList(){
  const q=$('#search').value.trim().toLowerCase()
- $('#new-group-shortcut').hidden=me.directOnly||Array.from(people.values()).filter(p=>!p.revoked&&!p.directOnly).length<2
+ $('#new-group-shortcut').hidden=me.directOnly||Array.from(people.values()).filter(canGroup).length<2
  const list=conversations().filter(p=>p.name.toLowerCase().includes(q)&&(!p.revoked||p.last))
  list.sort((a,b)=>(b.last?.at||0)-(a.last?.at||0)||Number(b.online)-Number(a.online)||a.name.localeCompare(b.name))
  $('#count').textContent=me.directOnly?'':list.length||''
@@ -169,7 +220,7 @@ function renderBar(){
  groupActivity(p,me,user,(id,screen)=>groupCalls.start(id,screen),p?.group&&groupCalls?.inGroup(p.id),config.transferPause)
  $('#recipient').innerHTML=p?`<button id="open-contact" title="${p.group?'Group members':'View profile'}" aria-label="${p.group?'View group members':'View '+esc(p.name)+'’s profile'}">
   ${portrait(p,38)}<span class="summary"><b>${esc(p.name)}</b>
-   <small class="${p.changed?'warning':''}">${p.revoked?'Access removed':p.changed?'Key changed · Locked':p.group?groupLabel(p):p.online?'Online':'Offline'}</small></span></button>${ib('verify','lock-keyhole','Verify encryption')}`:
+   <small class="${p.changed?'warning':''}">${p.revoked?'Access removed':p.unavailable?'Unavailable':p.changed?'Key changed · Locked':p.group?groupLabel(p):p.online?'Online':'Offline'}</small></span></button>${ib('verify','lock-keyhole','Verify encryption')}`:
    `<span class="bar-title">${icon('messages-square')} Direct messages</span>`
  if(!p)return
  $('#find-message').disabled=!!p.changed
@@ -179,7 +230,7 @@ function renderBar(){
  const live=conversationRoute(p),route=config.relayOnly?(live||region||(config.transferPause?'Paused':'Unavailable')):'Direct'
  $('#region').innerHTML=icon('signal',16)+`<span>${esc(route)}</span>`+(!live&&relayNames().length>1?icon('chevron-down',14):'')
  $('#region').title=$('#region').ariaLabel=live?'Current call · '+route:config.transferPause||'Call region · '+route
- const noCall=!!(p.changed||p.revoked||p.archived||(!p.online&&!p.call)||(!live&&config.relayOnly&&!region))
+ const noCall=!!(p.changed||!canContact(p)||p.archived||(!p.online&&!p.call)||(!live&&config.relayOnly&&!region))
  const directCall=!p.group&&!!live
  const joined=directCall||!!p.call?.participants.includes(me.id)
  $('#phone').disabled=noCall||joined||!!config.transferPause
@@ -190,7 +241,7 @@ function renderBar(){
  $('#cast').disabled=noCall||!!presenting||elsewhere||directCall||!!config.transferPause
  $('#cast').title=$('#cast').ariaLabel=directCall?'Use the screen button in the call':elsewhere?'Active on another device':presenting===me.id?'Already sharing':presenting?'Someone is sharing':'Share your screen'
  $('#files').multiple=!p.group
- $('#compose').hidden=!!(p.revoked||p.changed||p.archived)
+ $('#compose').hidden=!!(!canContact(p)||p.changed||p.archived)
  draft.placeholder='Message '+p.name
 }
 function verify(p=user()){
@@ -207,7 +258,7 @@ function blank(){
  $('#blank').hidden=!!peer
  $('.conversation').hidden=!peer
  if(peer)return
- const friends=Array.from(people.values()).some(p=>!p.revoked)
+ const friends=Array.from(people.values()).some(canContact)
  $('#blank').innerHTML=`<div><div class="landscape"></div>
   <h1>${friends?'Start a conversation':'Welcome to Harmony'}</h1>
   <p>${friends?'Choose someone to message or call.':publicHost()?'Share the signup link with friends or open Server for the lobby and five voice channels.':canInvite()?'Invite a friend to chat privately, or open Server for the lobby and five voice channels.':'Your conversations will appear here.'}</p>
@@ -216,7 +267,7 @@ function blank(){
  if($('#begin'))$('#begin').onclick=friends?newMessage:inviteFriend
 }
 function newMessage(){
- const list=Array.from(people.values()).filter(p=>!p.revoked)
+ const list=Array.from(people.values()).filter(canContact)
  if(me.directOnly)return select(list.find(p=>p.owner)?.id)
  if(!list.length&&canInvite())return inviteFriend()
  dialog('New message',`<button id="new-group" class="choice">${icon('users-round',22)} <span>New group DM<small>3 or 4 people, including you</small></span>${icon('arrow-right',16)}</button><div class="choices">${list.map(p=>`<button class="choice" data-user="${p.id}">${avatar(p,34)} <b>${esc(p.name)}</b> ${icon('arrow-right',16)}</button>`).join('')}</div>${canInvite()?'<button class="primary" id="more">'+inviteLabel()+'</button>':''}`)
@@ -236,11 +287,12 @@ async function inviteFriend(){
  }catch{if(panel.isConnected)panel.textContent='Could not open invitations. Close and try again.'}
 }
 function settings(){
- dialog('Settings',`<div class="profile">${avatar(me,48,false)}<div><b>${esc(me.name)}</b><small>${me.owner?'Server owner':'Member'} · ${esc(config.region)}</small></div></div>
+ dialog('Settings',`<div class="profile">${avatar(me,48,false)}<div><b>${esc(me.name)}</b><small>${me.owner?'Server owner':me.admin?'Admin':'Member'} · ${esc(config.region)}</small></div></div>
  <button class="choice" id="edit-profile">${icon('circle-user-round')} Edit profile</button>
  <button class="choice" id="sounds"></button>
  ${noiseControl('settings')}
- ${me.owner?`<button class="choice" id="members">${icon('users-round')} Manage members</button>`:''}
+ ${me.owner||me.admin?`<button class="choice" id="members">${icon('users-round')} Manage members</button>`:''}
+ <button class="choice" id="blocked-accounts">${icon('eye-off')} Blocked accounts</button>
  <button class="choice" id="storage">${icon('folder')} Attachment storage</button>
  ${config.transferPause?'<p class="fine" role="status">'+esc(config.transferPause)+'</p>':''}
  ${installOption()}
@@ -252,7 +304,8 @@ function settings(){
  sounds()
  $('#sounds').onclick=()=>{localStorage.setItem('quiet',localStorage.getItem('quiet')==='1'?'0':'1');sounds()}
  wireNoiseControl('settings')
- if(me.owner)$('#members').onclick=members
+ if(me.owner||me.admin)$('#members').onclick=policy.members
+ $('#blocked-accounts').onclick=policy.blocked
  $('#storage').onclick=storage
  wireInstall()
  $('#lock').onclick=()=>lock()
@@ -317,20 +370,9 @@ async function storage(){
   }
  }catch(e){if(wait.isConnected)wait.textContent=e.message}
 }
-function members(){
- dialog('Manage members',`<p>Manage access to Harmony.</p>
-  <div class="choices">${Array.from(people.values()).map(p=>`<div class="choice">${avatar(p,32)}<b>${esc(p.name)}</b>${p.directOnly?'<small>Only you can see this member</small>':''}${p.revoked?'<small>Removed</small>':`<button class="link red" data-revoke="${p.id}">Remove</button>`}</div>`).join('')}</div>
-  ${canInvite()?'<button class="primary" id="more">'+inviteLabel()+'</button>':''}`)
- if($('#more'))$('#more').onclick=inviteFriend
- for(const el of modal.querySelectorAll('[data-revoke]'))el.onclick=()=>{
-  const id=el.dataset.revoke
-  dialog('Remove '+user(id).name+'?',`<p>This permanently disables the account and signs it out. Existing messages and attachments will remain. If you need space, ask them to delete large files first. Downloaded copies cannot be recalled.</p><button class="primary danger" id="disable">Remove access</button>`)
-  $('#disable').onclick=async()=>{try{await api('users/'+id,undefined,'DELETE');modal.close();notice('Access removed.')}catch(e){fail(e)}}
- }
-}
 function details(){
  const files=messages.filter(m=>m.file).reverse()
- dialog('Shared files',`<p>${files.length?'Attachments from the messages loaded in this chat.':'No attachments in the loaded messages.'}</p><div class="choices">${files.map(m=>fileRow(m.file)).join('')}</div>`)
+ dialog('Shared files',`<p>${files.length?'Attachments from the messages loaded in this chat.':'No attachments in the loaded messages.'}</p><div class="choices">${files.map(m=>fileRow(m.file)).join('')}</div>`,'shared-files')
 }
 function attachment(f){
  const url=fileURL(f)
@@ -474,7 +516,7 @@ async function loadThread(older=false){
  try{
   const data=await api('messages?peer='+id+(cursor?'&before='+cursor:''))
   if(id!==peer||n!==request)return
-  const batch=data.messages.map(m=>keys.message(user(),m))
+  const batch=data.messages.filter(m=>!user(m.from)?.blocked).map(m=>keys.message(user(),m))
   const h=log.scrollHeight,scroll=log.scrollTop
   const combined=older?[...batch,...messages]:[...batch,...messages.filter(m=>m.id>(batch.at(-1)?.id||''))]
   messages=Array.from(new Map(combined.map(m=>[m.id,m])).values())
@@ -495,12 +537,12 @@ function enterCommunity(){
  renderList()
 }
 function openMessages(){
- if(previousDM&&user(previousDM))select(previousDM)
+ if(previousDM&&user(previousDM)&&!user(previousDM).blocked)select(previousDM)
  else{blank();renderBar();renderList()}
  if(phone.matches)back()
 }
 function select(id){
- if(!people.has(id)&&!groups.has(id))return
+ if(!people.has(id)&&!groups.has(id)||user(id)?.blocked)return
  community?.close()
  $('#home').classList.remove('list-mode')
  if(id===peer){markRead();return}
@@ -518,6 +560,7 @@ function select(id){
 function delivered(incoming){
  const id=isGroup(incoming.to)||incoming.from===me.id?incoming.to:incoming.from,p=user(id)
  if(!p)return reloadPeople()
+ if((!p.group&&!canContact(p))||user(incoming.from)?.blocked)return
  const m=keys.message(p,incoming)
  if(!p.last||p.last.id<m.id){
   p.last=m
@@ -541,8 +584,9 @@ function delivered(incoming){
 async function reloadPeople(){
  if(refreshing){refreshAgain=true;return refreshing}
  refreshing=(async()=>{
+  let ok
   do{
-   refreshAgain=false
+   refreshAgain=ok=false
    try{
     const data=await directory()
     if(!exiting){
@@ -552,19 +596,29 @@ async function reloadPeople(){
       pendingRooms.delete(id)
       if(ws===socket&&ws.readyState===1)groupEvent(event,ws)
      }
+     ok=true
     }
    }
    catch(e){if(e.status===401)resetDirectory()}
   }while(refreshAgain&&!exiting)
+  return ok
  })().finally(()=>refreshing=null)
  return refreshing
+}
+// A policy notification contains no account IDs. If a directory read fails
+// temporarily, reconcile again even when no other socket event follows it.
+async function refreshPolicy(){
+ const ok=await reloadPeople()
+ clearTimeout(policyTimer)
+ if(!ok&&!exiting)policyTimer=setTimeout(refreshPolicy,2500)
+ return ok
 }
 function sendLive(event){
  if(socket?.readyState!==1||exiting)return false
  try{socket.send(JSON.stringify(event));return true}catch{return false}
 }
-function groupCommand(group,action,call='',selectedRegion=region){
- return sendLive({type:'group-call',group,action,call,region:selectedRegion})
+function groupCommand(group,action,call='',selectedRegion=region,audioOnly=false){
+ return sendLive({type:'group-call',group,action,call,region:selectedRegion,voicePolicy:1,audioOnly})
 }
 function groupSignal(to,group,call,body){
  try{
@@ -655,6 +709,7 @@ function connect(){
   const event=JSON.parse(e.data)
   // Reconcile a snapshot that crossed a newer notification on the wire.
   if(refreshing&&['profile','presence','message','read','group-upload'].includes(event.type))refreshAgain=true
+  if(event.type==='policy'){refreshPolicy();return}
   if(event.type==='groups'||event.type==='relays'){reloadPeople();return}
   if(event.type==='invites'){invites?.refresh();return}
   if(event.type==='lobby'||event.type==='lobby-deleted'){community?.lobbyEvent(event);title();return}
@@ -675,6 +730,7 @@ function connect(){
    profiles.syncOne(people.get(u.id))
    if(!old&&!u.revoked)profiles.newReaders()
    if(!u.online||u.revoked)calls.peerOffline(u.id)
+   if(u.revoked&&!old?.revoked)uploads?.cancelFor(u.id)
    for(const g of groups.values())if(g.members.includes(u.id))refreshGroup(g,me,user)
    if(u.revoked||user(u.id)?.changed)groupCalls?.refresh?.()
    renderList();renderBar();if(!peer)blank()
@@ -685,7 +741,7 @@ function connect(){
   }
   if(event.type==='signal'){
    const from=user(event.from),box=event.data?.box
-   if(!from||from.revoked||from.group||seen(box))return
+   if(!canContact(from)||from.group||seen(box))return
    try{
     const data=keys.open(from,'signal',event.from,box)
     if(groupCalls?.active()){
@@ -709,7 +765,7 @@ function connect(){
  }
 }
 function sendSignal(id,body){
- if(socket?.readyState!==1||!user(id)||user(id).revoked)return false
+ if(socket?.readyState!==1||!canContact(user(id)))return false
  const box=keys.seal(user(id),'signal',body)
  socket.send(JSON.stringify({type:'signal',to:id,data:{box}}))
  return true
@@ -728,7 +784,7 @@ draft.onkeydown=e=>{
 $('#compose').onsubmit=async e=>{
  e.preventDefault()
  const text=draft.value.trim(),p=peer
- if(!p||(!text&&!uploads.has()))return
+ if(!canContact(user(p))||(!text&&!uploads.has()))return
  if(uploads.has()&&config.transferPause)return notice(config.transferPause)
  if([...text].length>4000)return notice('Messages can be up to 4,000 characters.')
  draft.value='';sizeDraft();draft.focus()
@@ -740,7 +796,7 @@ $('#compose').onsubmit=async e=>{
   fail(err)
  }
 }
-function addFiles(files){if(config.transferPause)return notice(config.transferPause);uploads.add(files)}
+function addFiles(files){if(!canContact(user()))return;if(config.transferPause)return notice(config.transferPause);uploads.add(files)}
 $('#files').onchange=e=>{addFiles(e.target.files);e.target.value='';draft.focus()}
 $('#attach').onclick=()=>config.transferPause?notice(config.transferPause):$('#files').click()
 document.addEventListener('paste',e=>{
@@ -748,7 +804,7 @@ document.addEventListener('paste',e=>{
 })
 let drag=0
 document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()})
-document.addEventListener('dragenter',e=>{if(peer&&!modal.open&&e.dataTransfer.types.includes('Files')){drag++;$('#drop').hidden=false}})
+document.addEventListener('dragenter',e=>{if(canContact(user())&&!modal.open&&e.dataTransfer.types.includes('Files')){drag++;$('#drop').hidden=false}})
 document.addEventListener('dragleave',()=>{drag=Math.max(0,drag-1);if(!drag)$('#drop').hidden=true})
 document.addEventListener('drop',e=>{
  e.preventDefault();drag=0;$('#drop').hidden=true
@@ -787,7 +843,7 @@ function resetDirectory(){
 }
 function purge(){
  if(exiting)return
- exiting=true;clearTimeout(reconnectId)
+ exiting=true;clearTimeout(reconnectId);clearTimeout(policyTimer)
  finder?.destroy();invites?.destroy();clearTimeout(jumpTimer)
  groupCalls?.destroy();community?.destroy();calls?.destroy();socket?.close();profiles?.destroy();clearPlayback();keys?.lock()
  pendingRooms.clear();recentSignals.clear();drafts.clear();groups.clear();people.clear();messages=[]
@@ -814,7 +870,8 @@ export function start(data,vault,{openLobby=false}={}){
   $('#sidebar .search').hidden=true
  }
  $('#gate').hidden=true;$('#home').hidden=false
- profiles=mountProfiles({me,people,user,keys,select,verify})
+ policy=mountModeration({me,people,user,refresh:refreshPolicy,invite:canInvite()?{open:inviteFriend,label:inviteLabel()}:null})
+ profiles=mountProfiles({me,people,user,keys,select,verify,policy})
  finder=messageSearch({me,user,keys,reveal:revealMatch})
  refreshPeople(data)
  const common={config,user,select,directory,connected:()=>socket?.readyState===1,region:()=>region}

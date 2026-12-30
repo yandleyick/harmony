@@ -125,7 +125,7 @@ export function messageSearch({user,me,keys,reveal}){
   const sender=id=>user(id)?.name?.normalize('NFC')||'Former member'
   const senderFilter=contact.group?
    `<select id="search-sender" aria-label="Sent by"><option value="">Everyone</option>
-    ${contact.members.map(id=>`<option value="${esc(id)}">${esc(id===me.id?'You':sender(id))}</option>`).join('')}
+    ${contact.members.filter(id=>!user(id)?.blocked).map(id=>`<option value="${esc(id)}">${esc(id===me.id?'You':sender(id))}</option>`).join('')}
    </select>`:
    `<button data-sender="all" aria-pressed="true">All</button>
     <button data-sender="me" aria-pressed="false">You</button>
@@ -231,7 +231,7 @@ export function messageSearch({user,me,keys,reveal}){
      const before=m.before===latest?.id?'':m.before
      const data=await page(before)
      if(!alive()||jump!==step||index.deleted.has(m.id))return
-     const pageRows=data.messages.filter(x=>!index.deleted.has(x.id)).map(x=>keys.message(user(),x))
+     const pageRows=data.messages.filter(x=>!index.deleted.has(x.id)&&!user(x.from)?.blocked).map(x=>keys.message(user(),x))
      if(!pageRows.some(x=>x.id===m.id&&!x.failed)){
       index.remove(m.id);render();notice('That message is no longer available.');return
      }
@@ -248,6 +248,7 @@ export function messageSearch({user,me,keys,reveal}){
      if(!alive())return
      let start=performance.now()
      for(let i=messages.length-1;i>=0;i--){
+      if(user(messages[i].from)?.blocked)continue
       const m=keys.message(user(),messages[i])
       if(m.failed)skipped++
       // Keep 19 newer messages in view, even at a page boundary. Retain

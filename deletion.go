@@ -137,19 +137,23 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request, who ident
 				return err
 			}
 		}
-		var last *message
-		if _, v := b.Cursor().Last(); v != nil {
-			if err := json.Unmarshal(v, &last); err != nil {
-				return err
-			}
-		}
+		visible := recipients[:0]
 		for _, uid := range recipients {
+			if hiddenGroupPost(tx, uid, &deleted) {
+				continue
+			}
+			visible = append(visible, uid)
 			partner := conversationPeer(uid, who.UID, peer)
 			state, err := loadSummary(tx, uid, partner)
 			if err != nil {
 				return err
 			}
-			state.Last = last
+			if state.Last != nil && state.Last.ID == mid {
+				state.Last, _, err = visibleTail(tx, b, uid, nil)
+				if err != nil {
+					return err
+				}
+			}
 			if uid != deleted.From && state.Read < mid && state.Unread > 0 {
 				state.Unread--
 			}
@@ -157,6 +161,7 @@ func (s *server) deleteMessage(w http.ResponseWriter, r *http.Request, who ident
 				return err
 			}
 		}
+		recipients = visible
 		return nil
 	})
 	if err == nil {
@@ -209,6 +214,7 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request, who identity) er
 			return nil
 		}
 		target.User.Revoked = true
+		target.Admin, target.Banned, target.Muted, target.Deafened = false, false, false, false
 		hadProfile = target.User.Profile != ""
 		if err := removeMemberProfiles(tx, uid); err != nil {
 			return err
@@ -224,47 +230,7 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request, who identity) er
 		if err != nil {
 			return err
 		}
-		// Revoke unused invitations and login sessions in the same write
-		// as the account. Existing children keep their accounts and history.
-		for _, bucket := range []string{sessions, invites} {
-			var revokedKeys []string
-			if err = tx.Bucket([]byte(bucket)).ForEach(func(k, v []byte) error {
-				var record session
-				if err := json.Unmarshal(v, &record); err != nil {
-					return err
-				}
-				if record.UID == uid {
-					revokedKeys = append(revokedKeys, string(k))
-				}
-				return nil
-			}); err != nil {
-				return err
-			}
-			for _, key := range revokedKeys {
-				if err = remove(tx, bucket, key); err != nil {
-					return err
-				}
-			}
-		}
-		var pending []attachment
-		if err = tx.Bucket([]byte(uploads)).ForEach(func(k, v []byte) error {
-			var entry fileEntry
-			if err := json.Unmarshal(v, &entry); err != nil {
-				return err
-			}
-			if entry.From == uid || entry.To == uid {
-				pending = append(pending, entry.File)
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-		for _, file := range pending {
-			if err = retireFile(tx, uploads, file); err != nil {
-				return err
-			}
-		}
-		return nil
+		return dropMemberAccess(tx, uid)
 	})
 	if err == nil {
 		s.hub.revoke(revoked)
@@ -279,4 +245,48 @@ func (s *server) revoke(w http.ResponseWriter, r *http.Request, who identity) er
 	}
 	s.cleanupRemoved()
 	return respond(w, nil)
+}
+
+func dropMemberAccess(tx *bolt.Tx, uid string) error {
+	// Revoke unused invitations and login sessions in the same write
+	// as the account. Existing children keep their accounts and history.
+	for _, bucket := range []string{sessions, invites} {
+		var revokedKeys []string
+		if err := tx.Bucket([]byte(bucket)).ForEach(func(k, v []byte) error {
+			var record session
+			if err := json.Unmarshal(v, &record); err != nil {
+				return err
+			}
+			if record.UID == uid {
+				revokedKeys = append(revokedKeys, string(k))
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, key := range revokedKeys {
+			if err := remove(tx, bucket, key); err != nil {
+				return err
+			}
+		}
+	}
+	var pending []attachment
+	if err := tx.Bucket([]byte(uploads)).ForEach(func(k, v []byte) error {
+		var entry fileEntry
+		if err := json.Unmarshal(v, &entry); err != nil {
+			return err
+		}
+		if entry.From == uid || entry.To == uid {
+			pending = append(pending, entry.File)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, file := range pending {
+		if err := retireFile(tx, uploads, file); err != nil {
+			return err
+		}
+	}
+	return nil
 }

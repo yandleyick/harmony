@@ -71,3 +71,25 @@ test('an initially muted processor never transmits audio while awaiting unmute',
   assert.ok(run(p,noise(2400)).some(v=>v!==0));
   send(p,'stop');
 });
+
+test('live strength uses the same model, raises suppression and preserves speech onset',()=>{
+ const input=noise(48000*10),levels=[];
+ for(const strength of ['standard','strong','maximum']){
+  const p=start(),model=p.denoiser;
+  send(p,{strength});
+  const out=run(p,input,203);
+  levels.push(rms(out.subarray(48000)));
+  assert.ok(out.every(n=>Number.isFinite(n)&&Math.abs(n)<=1));
+  assert.equal(p.denoiser,model);
+  p.frame.fill(1); p.expand(.98);
+  assert.equal(p.gain,1); assert.equal(p.frame[48],1);
+  for(let i=0;i<10;i++)p.expand(0);
+  assert.equal(p.gain,1,'hang time lost between words');
+  send(p,'mute');
+  send(p,{strength:'standard'});
+  assert.ok(run(p,input.subarray(0,1700)).every(x=>x===0));
+  send(p,'stop');
+ }
+ assert.ok(levels[1]<levels[0]*.75 && levels[2]<levels[1]*.75,JSON.stringify(levels));
+ console.log('Synthetic steady noise RMS relative to Standard (dB)',levels.map(r=>Number((20*Math.log10(r/levels[0])).toFixed(2))));
+});

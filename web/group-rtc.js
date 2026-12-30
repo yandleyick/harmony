@@ -1,5 +1,5 @@
 import { voiceTrack, forgetSpeaker } from './speaking.js';
-import { shareAudioRate, setShareDescription } from './share-audio.js';
+import { channelMicrophoneRate, microphoneRate, shareAudioRate, setShareDescription } from './share-audio.js';
 import { shareVideo, checkShareCodec } from './share-video.js';
 // A distinct, authenticated connection per pair. The lower user ID is
 // always the offerer, including after ICE restarts. Rejoining creates a
@@ -30,6 +30,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
   const peers = new Map();
   let room, closed = false;
   const current = p => !closed && peers.get(p.id) === p;
+  const serverMuted = id => channel && room.serverMuted?.includes(id);
 
   function closePeer(p) {
     peers.delete(p.id);
@@ -65,7 +66,7 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
   function flags(p) {
     const { muted, deafened, screen } = local();
     const track = screen?.getAudioTracks()[0];
-    const sound = room.presenter === me && track?.readyState === 'live' && track !== p.rejectedSound;
+    const sound = !serverMuted(me) && room.presenter === me && track?.readyState === 'live' && track !== p.rejectedSound;
     send(p, 'state', { muted, deafened, sound, ...p.codec?.fields() });
   }
 
@@ -80,13 +81,18 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
   function playback(p) {
     if (!p.slots) return;
     const { deafened, volume } = local();
-    const presenting = room.presenter === p.id;
-    p.voice.muted = deafened || p.muted;
+    // The encrypted peer state can describe a personal mute, but it cannot
+    // override a restriction in the server's authenticated channel snapshot.
+    const silenced = serverMuted(p.id);
+    const presenting = !silenced && room.presenter === p.id;
+    p.voice.muted = deafened || p.muted || !!silenced;
     const receiver = p.slots[0].receiver;
+    receiver.track.enabled = !silenced;
     voiceTrack(p.id, receiver.track, p.voice.muted || p.deafened, receiver);
     // A mute or share flag from the peer alone cannot grant the screen.
-    p.slots[1].receiver.track.enabled = presenting;
-    p.codec.update(presenting);
+    const video = presenting && !room.audioOnly;
+    p.slots[1].receiver.track.enabled = video;
+    p.codec.update(video);
     p.slots[2].receiver.track.enabled = presenting && p.hasSound;
     p.sound.muted = deafened || !presenting || !p.hasSound;
     p.sound.volume = volume;
@@ -100,10 +106,12 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
   }
 
   function tracks() {
+    if (serverMuted(me)) return [null, null, null];
     const { mic, screen } = local();
     const share = room.presenter === me ? screen : null;
     const sound = share?.getAudioTracks()[0];
-    return [mic || null, share?.getVideoTracks()[0] || null, sound?.readyState === 'live' ? sound : null];
+    return [mic || null, room.audioOnly ? null : share?.getVideoTracks()[0] || null,
+      sound?.readyState === 'live' ? sound : null];
   }
 
   async function replace(p) {
@@ -168,7 +176,8 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
   }
 
   async function tune(p) {
-    const rates = channel && relayOnly ? [32000, 2400000, shareAudioRate] : [64000, 8000000, shareAudioRate];
+    const rates = channel && relayOnly ? [channelMicrophoneRate, 2400000, shareAudioRate] :
+      [microphoneRate, 8000000, shareAudioRate];
     await Promise.all(p.slots.map(async ({ sender }, i) => {
       try {
         const options = sender.getParameters();
@@ -309,10 +318,11 @@ export function groupMesh({ me, channel, relayOnly, iceServers, signal, local, c
     if (closed) return;
     room = next;
     for (const p of peers.values()) {
-      if (!room.participants.includes(p.id) || room.sessions[p.id] !== p.session) closePeer(p);
+      if (!room.participants.includes(p.id) || room.sessions[p.id] !== p.session ||
+          room.unavailable?.includes(p.id)) closePeer(p);
     }
     for (const id of room.participants) {
-      if (id === me || peers.has(id)) continue;
+      if (id === me || peers.has(id) || room.unavailable?.includes(id)) continue;
       const p = {
         id, session: room.sessions[id], offerer: me < id, muted: true, deafened: false, hasSound: false,
         status: 'Connecting', work: Promise.resolve(), pending: [], lastOffer: 0, attempts: 0,

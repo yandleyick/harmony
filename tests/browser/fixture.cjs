@@ -196,22 +196,30 @@ async function withServer(run,{args=[],publicLimit=0}={}){
     }
     // Change only this fixture's temporary, stopped database. All tabs
     // remain open so the test exercises the real reconnect and unlock paths.
-    async function ownerOnly(name){
+    async function changeMember(name,args){
       const done=once(server,'exit')
       server.kill()
       await done
-      const action=spawnSync(executable,['member-visibility','-mode','owner-only','-data',service.HARMONY_DATA],
+      const action=spawnSync(executable,[...args,'-data',service.HARMONY_DATA],
         {cwd:root,env:service,windowsHide:true,timeout:10000,encoding:'utf8',input:name})
       assert.equal(action.status,0,action.stderr)
       const report=JSON.parse(action.stdout)
-      assert(report.ownerAccess&&report.ownerOnly&&!report.shared&&!report.otherViewers&&!report.otherContacts)
       server=spawn(executable,[],{cwd:root,env:service,windowsHide:true,stdio:['ignore','ignore','pipe']})
       logs=''
       server.stderr.on('data',s=>{logs+=String(s)})
       for(let i=0;i<120&&!logs.includes('Harmony listening at '+base)&&server.exitCode===null;i++)await wait(50)
       assert(logs.includes('Harmony listening at '+base),'Fixture did not restart')
+      return report
     }
-    await run({root,base,browser,join,errors,devices,ownerOnly})
+    async function ownerOnly(name){
+      const report=await changeMember(name,['member-visibility','-mode','owner-only'])
+      assert(report.ownerAccess&&report.ownerOnly&&!report.shared&&!report.otherViewers&&!report.otherContacts)
+    }
+    async function grantAdmin({name,id}){
+      const report=await changeMember(name,['member-admin','-mode','grant','-expect',sha(id)])
+      assert(report.admin&&report.fingerprint===sha(id))
+    }
+    await run({root,base,browser,join,errors,devices,ownerOnly,grantAdmin})
     assert.deepEqual(errors,[])
     console.log('PASS no browser errors or non-local requests')
   }catch(e){

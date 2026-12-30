@@ -40,6 +40,28 @@
 .crop-frame:hover .expand-art,.crop-frame:focus-visible .expand-art{opacity:1}
 .card-actions{display:flex;align-items:center;gap:12px;margin:25px 25px 18px}
 .card-actions .primary{margin:0;flex:1}
+.card-policy{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 16px;margin:-7px 16px 14px}
+.card-policy button,.policy-back{padding:6px 4px;font-size:14px;font-weight:600;min-height:34px}
+.card-policy button:not(.red),.policy-dialog .policy-back{color:var(--lav)}
+.card-policy button:hover{text-decoration:underline;text-underline-offset:3px}
+.policy-dialog{width:min(472px,calc(100% - 26px))}
+.policy-dialog .summary{min-width:0;flex:1;text-align:left}
+.policy-dialog .summary b,.policy-dialog .summary small{white-space:normal;overflow-wrap:anywhere}
+.policy-dialog .summary small{margin-top:3px;color:#b6b3c6;font-size:13px;font-weight:450;line-height:1.45}
+.policy-dialog .choice>.summary:last-child{margin-left:0;flex-shrink:1}
+.policy-dialog .search{margin:0 0 10px}
+.policy-dialog .choices{max-height:46vh}
+.policy-dialog .policy-row svg{color:var(--lav)}
+.policy-dialog .policy-row.red svg{color:var(--bad)}
+.policy-dialog .policy-row.red b{color:var(--bad)}
+.policy-dialog h3{font-size:13px;color:#c9c4da;margin:22px 0 8px}
+.policy-dialog [data-revoke]{margin-top:16px;font-size:13px}
+.policy-dialog .policy-confirm{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.policy-dialog .policy-confirm button{margin:0;height:44px;flex:1 1 110px;padding:4px 9px}
+.policy-dialog .policy-confirm .primary{width:auto;flex-grow:1.5}
+.policy-dialog .profile{max-width:100%}
+.policy-dialog .policy-back{margin-top:-6px}
+.policy-dialog .profile b{font-size:17px}
 #card-verify{width:44px;height:44px;border:1px solid var(--edge);border-radius:12px;color:var(--lav)}
 .card-caption{display:flex;justify-content:center;align-items:center;gap:6px;color:var(--soft);font-size:12px;margin:0 12px 23px}
 #card-motion{align-self:flex-end;background:#ffffff08;margin-bottom:6px;border-radius:50%}

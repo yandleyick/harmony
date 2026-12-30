@@ -113,7 +113,7 @@ for (const offerer of [true, false]) {
       assert.equal(tx[1].track, video);
       assert.equal(tx[2].track, sound);
       assert.deepEqual(tx.map(s => s.params.encodings[0].maxBitrate),
-        group ? [32000, 2400000, 192000] : [64000, 10000000, 192000]);
+        group ? [48000, 2400000, 256000] : [96000, 10000000, 256000]);
       assert.equal(tx[1].params.encodings[0].maxFramerate, group ? 30 : 60);
       assert.equal(tx[1].params.degradationPreference, 'maintain-resolution');
       assert.deepEqual(tx.map(s => s.params.encodings[0].codec), [undefined, eligible ? codecs[1] : undefined, undefined]);

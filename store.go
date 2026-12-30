@@ -84,7 +84,12 @@ func openServer(cfg configuration) (*server, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if err = s.db.View(s.hub.loadVisibility); err != nil {
+	if err = s.db.View(func(tx *bolt.Tx) error {
+		if err := s.hub.loadVisibility(tx); err != nil {
+			return err
+		}
+		return s.hub.loadPolicies(tx)
+	}); err != nil {
 		s.cancel()
 		_ = db.Close()
 		return nil, err
@@ -132,7 +137,7 @@ func (s *server) initialize() error {
 	err := s.db.Update(func(tx *bolt.Tx) error {
 		firstBucket, _ := tx.Cursor().First()
 		fresh := firstBucket == nil
-		for _, name := range []string{meta, accounts, names, sessions, invites, conversations, summaries, uploads, files, garbage, profiles, profileKeys, groupRecords, groupSets, groupRoster, groupTransfers} {
+		for _, name := range []string{meta, accounts, names, sessions, invites, conversations, summaries, uploads, files, garbage, profiles, profileKeys, groupRecords, groupSets, groupRoster, groupTransfers, blocks} {
 			if _, err := tx.CreateBucketIfNotExists([]byte(name)); err != nil {
 				return err
 			}

@@ -1,26 +1,30 @@
-# Harmony 0.3 Beta for Windows
+# Harmony 0.4 Beta for Windows
 
 **Desktop build 1.7.1**
 
-[Download the x64 ZIP](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/Harmony-Desktop-1.7.1-Windows-x64.zip) · [SHA-256 checksum](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
+[Download the x64 ZIP](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
 
-The official ZIP contains `Harmony.exe` signed by **^jUjU software (self-signed)** with a timestamp. **Windows may warn that the publisher is unverified.** The developer certificate does not establish a trusted Windows publisher. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
+The current ZIP on the project site contains the launcher signed by **Julian McLendon** through Microsoft Artifact Signing. The earlier GitHub package has a different signature and checksum. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
 
-The launcher loads the selected server’s interface and call code in WebView2. Server 1.2.0 delivers Harmony 0.3 Beta through the same Windows build. Finish your call or upload and save drafts before reopening Harmony. The [0.2 and 0.3 comparison](https://yandleyick.com/harmony/active-windows.pdf) measures two-way audio and 1080p sharing with one viewer. The [data and verifier](https://yandleyick.com/harmony/active-windows.zip) let you check the numbers offline.
+The launcher loads the selected server’s interface and call code in WebView2. Server 1.3.0 delivers Harmony 0.4 Beta through the same Windows build. [See the new controls](../docs/0.4.md). Finish your call or upload and save drafts before reopening Harmony. The [0.2 and 0.3 comparison](https://yandleyick.com/harmony/active-windows.pdf) measures two-way audio and 1080p sharing with one viewer. The [data and verifier](https://yandleyick.com/harmony/active-windows.zip) let you check the numbers offline.
 
 **Earlier Harmony 0.2 and Discord measurements.** Each three-minute test measured the sending app on the same Windows PC. Harmony used a local test client and Discord had a remote participant. See the [one-page report (PDF)](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live), [call and screen sharing data (CSV)](https://yandleyick.com/harmony/in-call.csv) and [benchmark guide with source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
 
 ## Check your download
 
-In PowerShell, run this command in the folder containing the ZIP. Compare the hash with the [published SHA-256 checksum](https://github.com/yandleyick/harmony/releases/download/desktop-v1.7.1/SHA256SUMS.txt). If it differs, stop and discard the download.
+In PowerShell, run this command in the folder containing the ZIP. Compare the hash with the [published SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt). If it differs, stop and discard the download.
 
 ```powershell
-(Get-FileHash .\Harmony-Desktop-1.7.1-Windows-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\Harmony-Desktop-1.7.1-Windows-x64-Signed.zip -Algorithm SHA256).Hash
 ```
 
 Extract the matching ZIP. Harmony runs as your Windows user on a Windows x64 PC with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Open `Harmony.exe` to load the selected server’s chat and call interface.
 
-### Optional offline signature check
+Before you run the app, right-click the extracted executable and choose **Properties → Digital Signatures**. Check for a valid signature from **Julian McLendon**. [View the signed desktop download details](https://yandleyick.com/harmony/#signature).
+
+### Earlier GitHub ZIP only
+
+The offline verifier below checks the original self-signed **^jUjU software** build from [the original GitHub release](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1). It pins the original certificate and will reject the newer Artifact Signing certificate.
 
 To verify the executable before opening it, use PowerShell 7.4 or newer. Run this command in the [Windows folder of the 1.7.1 source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows). Replace `.\Harmony.exe` with the path to the extracted executable on a local fixed drive.
 

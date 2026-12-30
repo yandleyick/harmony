@@ -114,13 +114,19 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   }
   document.body.classList.add('calling')
   const p=user(next.peerId)||{name:'Member'}
-  const picture=next.remoteScreen||next.localScreen, both=!!(next.remoteScreen&&next.localScreen)
+  const localVideo=next.sharing?next.localScreen:null
+  const picture=next.remoteScreen||localVideo, both=!!(next.remoteScreen&&localVideo)
+  const audioOnly=!picture&&(next.audioOnly||next.remoteAudioOnly)
+  const presenting=next.sharing||next.audioOnly
   if(!picture){
    mini=false
    if(document.fullscreenElement===wrap)document.exitFullscreen().catch(()=>{})
   }
   wrap.hidden=false
-  $('#screen').hidden=!picture||mini
+  $('#screen').hidden=(!picture&&!audioOnly)||mini
+  $('#screen').classList.toggle('audio-only',!!audioOnly)
+  $('#picture').hidden=!!audioOnly
+  $('#full').hidden=!!audioOnly
   // Release only the compositor's copy. Audio and outgoing video continue.
   const visible=!document.hidden&&!mini
   for(const [el,stream] of [[$('#picture'),visible?picture||null:null],[$('#inset'),visible&&both?next.localScreen:null]]){
@@ -128,7 +134,8 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   }
   $('#inset').hidden=!both
   if(document.hidden)return
-  label($('#displayinfo'),(next.remoteScreen?p.name:'Your screen')+(next.height?' · '+next.height+'p':'')+(next.fps&&innerWidth>480?' · '+Math.round(next.fps)+' fps':''))
+  const audioLabel=next.remoteAudioOnly?(next.audioOnly?'Both sharing audio':p.name+' · Audio only'):'Your audio only'
+  label($('#displayinfo'),audioOnly?audioLabel:(next.remoteScreen?p.name:'Your screen')+(next.height?' · '+next.height+'p':'')+(next.fps&&innerWidth>480?' · '+Math.round(next.fps)+' fps':''))
   $('#volume').hidden=!next.remoteSharingAudio
   $('#volume input').value=next.shareVolume
   label($('#who'),p.name)
@@ -136,7 +143,7 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   const route=next.relay===true?next.region+' relay':next.relay===false?'Direct':config.relayOnly?next.region:config.region
   if(route!==routeLabel){$('#route span').innerHTML=icon('signal',16)+esc(route);routeLabel=route}
   label($('#route small'),next.rtt==null?'Voice call':Math.round(next.rtt)+' ms RTT')
-  const key=JSON.stringify([next.phase,next.muted,next.deafened,next.sharing,next.micPending,next.picking,!!picture,mini])
+  const key=JSON.stringify([next.phase,next.muted,next.deafened,next.sharing,next.audioOnly,next.remoteAudioOnly,next.micPending,next.picking,!!picture,mini])
   if(ctrlKey===key)return
   ctrlKey=key
   const c=$('#callbuttons')
@@ -149,8 +156,8 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   c.innerHTML=ib('mic',next.muted?'mic-off':'mic',next.muted?'Unmute microphone':'Mute microphone',next.muted?'off':'')+
    noiseControl('call')+
    ib('deafen',next.deafened?'headphone-off':'headphones',next.deafened?'Undeafen':'Deafen',next.deafened?'off':'')+
-   ib('share',next.sharing?'monitor-off':'monitor-up',next.sharing?'Stop sharing':'Share screen',next.sharing?'selected':'')+
-   (next.sharing?ib('switch','refresh-cw','Switch screen'):'')+
+   ib('share',presenting?'monitor-off':'monitor-up',presenting?'Stop sharing':'Share screen',presenting?'selected':'')+
+   (presenting?ib('switch','refresh-cw',next.audioOnly?'Switch audio source':'Switch screen'):ib('share-audio-only','volume-2','Share audio only'))+
    (picture?ib('shrink',mini?'maximize-2':'minimize-2',mini?'Show screen':'Hide screen'):'')+
    ib('end','phone-off','End call','danger')
   $('#mic').disabled=next.micPending
@@ -159,6 +166,11 @@ export function mountCalls({config,user,select,send,connected,region,busy,startG
   $('#deafen').onclick=engine.toggleDeafen
   $('#share').disabled=next.picking
   $('#share').onclick=engine.toggleShare
+  const audioButton=$('#share-audio-only')
+  if(audioButton){
+   audioButton.disabled=next.picking
+   audioButton.onclick=engine.shareAudioOnly
+  }
   if($('#switch'))$('#switch').onclick=engine.switchShare
   if($('#shrink'))$('#shrink').onclick=()=>{
    mini=!mini

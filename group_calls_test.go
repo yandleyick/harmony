@@ -15,7 +15,7 @@ func controlRoom(t *testing.T, c *websocket.Conn, gid, call, action string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
-	check(t, wsjson.Write(ctx, c, obj{"type": "group-call", "group": gid, "call": call, "action": action}))
+	check(t, wsjson.Write(ctx, c, obj{"type": "group-call", "group": gid, "call": call, "action": action, "voicePolicy": 1}))
 }
 func readRoom(t *testing.T, c *websocket.Conn, gid, action string) roomState {
 	t.Helper()
@@ -163,7 +163,7 @@ func TestGroupCallLateMemberDuplicateTabAndOutsider(t *testing.T) {
 	g := f.chatGroup(t, a, b, e)
 	sockets := f.groupSockets(t, a, b, d)
 	ca, cb, outsider := sockets[0], sockets[1], sockets[2]
-	check(t, wsjson.Write(t.Context(), ca, obj{"type": "group-call", "action": "join", "group": g.ID, "region": "Secondary"}))
+	check(t, wsjson.Write(t.Context(), ca, obj{"type": "group-call", "action": "join", "group": g.ID, "region": "Secondary", "voicePolicy": 1}))
 	first := readRoom(t, ca, g.ID, "join")
 	if !first.Self || first.Region != "Secondary" || len(first.Participants) != 1 {
 		t.Fatal("caller state mismatch")

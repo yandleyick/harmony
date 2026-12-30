@@ -212,5 +212,6 @@ export function createUploads({peer,changed,delivered,encode,group}){
  window.addEventListener('beforeunload',e=>{
   if(jobs.length){e.preventDefault();e.returnValue=true}
  })
- return {add,render,submit,detach,has:()=>staged().length>0,pending:()=>jobs.length>0,running:id=>jobs.some(j=>j.id===id),clear:()=>[...jobs].forEach(cancel)}
+ return {add,render,submit,detach,cancelFor:id=>jobs.filter(j=>j.peer===id).forEach(cancel),
+  has:()=>staged().length>0,pending:()=>jobs.length>0,running:id=>jobs.some(j=>j.id===id),clear:()=>[...jobs].forEach(cancel)}
 }

@@ -42,10 +42,15 @@ export function mountCommunity({me,people,keys,user,phone,config,profile,verify,
  }
  function showMembers(){
   const users=roster().sort((a,b)=>Number(b.online||b.id===me.id)-Number(a.online||a.id===me.id)||a.name.localeCompare(b.name))
+  const status=u=>[
+   u.owner?'Owner':u.admin?'Admin':'',
+   u.changed?'Key changed':u.blocked?'Blocked':u.unavailable?'Unavailable':u.online||u.id===me.id?'Online':'Offline',
+   u.serverDeafened?'Server deafened':u.serverMuted?'Server muted':''
+  ].filter(Boolean).join(' · ')
   dialog('Server members',`<p>Everyone here can read new lobby posts. Select a member to open their profile.</p>
    <div class="choices community-roster">${users.map(u=>`<div class="member-row">
      <button data-member="${u.id}">${avatar({...u,online:u.id===me.id||u.online},34)}
-      <span class="summary"><b dir="auto">${esc(u.name)}${u.id===me.id?' (you)':''}</b><small>${u.changed?'Key changed':u.owner?'Owner':u.online||u.id===me.id?'Online':'Offline'}</small></span>
+      <span class="summary"><b dir="auto">${esc(u.name)}${u.id===me.id?' (you)':''}</b><small>${status(u)}</small></span>
      </button>${u.id!==me.id?`<button class="verify-one" data-check="${u.id}">${icon('shield-check',16)} Verify</button>`:''}
    </div>`).join('')}</div>`,'group-dialog')
   for(const b of modal.querySelectorAll('[data-member]'))b.onclick=()=>profile(b.dataset.member)
@@ -85,8 +90,8 @@ export function mountCommunity({me,people,keys,user,phone,config,profile,verify,
    const foreign=!here&&ids.includes(me.id)
    const full=ids.length>=4
    const blocked=ids.some(id=>!user(id)||user(id).changed||user(id).revoked)
-   const unavailable=!here&&(!!paused||!online()||!!elsewhere()||blocked||full)
-   const reason=here?'Return to '+g.name:foreign||elsewhere()?'Active on another device':blocked?'Verify members before joining':full?'Channel is full':paused||(!online()?'Waiting for server':active?'Move to '+g.name:'Join '+g.name)
+   const unavailable=!here&&(me.serverDeafened||!!paused||!online()||!!elsewhere()||blocked||full)
+   const reason=here?'Return to '+g.name:me.serverDeafened?'Server deafened':foreign||elsewhere()?'Active on another device':blocked?'Verify members before joining':full?'Channel is full':paused||(!online()?'Waiting for server':active?'Move to '+g.name:'Join '+g.name)
    str+=`<div class="voice-node${here?' current':''}">
     <div class="voice-row">
      <button class="voice-join" type="button" data-voice="${g.id}" aria-label="${esc(reason)}" title="${esc(reason)}" ${unavailable?'disabled':''}>
@@ -98,7 +103,11 @@ export function mountCommunity({me,people,keys,user,phone,config,profile,verify,
     </div>
     ${ids.length?`<div class="channel-users">${ids.map(id=>{
      const u=user(id)||{name:'Member',id}
-     return `<button data-participant="${id}" ${here?`data-speaker="${esc(id)}"`:''} title="${esc(u.name)}${c.presenter===id?' · Presenting':''}">${avatar(u,21,false)}<span dir="auto">${esc(u.name)}${id===me.id?' (you)':''}</span>${c.presenter===id?icon('monitor-up',14):u.changed?icon('circle-alert',15):''}</button>`
+     const status=u.blocked?'Blocked':u.unavailable?'Unavailable':c.serverMuted?.includes(id)?'Server muted':
+      c.presenter===id?(c.audioOnly?'Sharing audio only':'Sharing screen'):''
+     const badge=u.blocked||u.unavailable?'headphone-off':c.serverMuted?.includes(id)?'mic-off':
+      c.presenter===id?(c.audioOnly?'volume-2':'monitor-up'):u.changed?'circle-alert':''
+     return `<button data-participant="${id}" ${here?`data-speaker="${esc(id)}"`:''} title="${esc(u.name)}${status?' · '+status:''}">${avatar(u,21,false)}<span dir="auto">${esc(u.name)}${id===me.id?' (you)':''}</span>${badge?icon(badge,14):''}</button>`
     }).join('')}</div>`:''}
    </div>`
   }
@@ -114,8 +123,10 @@ export function mountCommunity({me,people,keys,user,phone,config,profile,verify,
    if(focus)tree.querySelector('[data-voice="'+focus+'"]')?.focus({preventScroll:true})
   }
   const note=$('#screen-rule')
-  note.textContent=paused|| (shown?'Live in '+shown.name+' · Only people in that channel can watch.':'One screen share across all five channels. Only your channel can watch.')
-  note.classList.toggle('warning',!!paused)
+  const restricted=me.serverDeafened?'Server deafened. You cannot join a voice channel.':
+   me.serverMuted?'Server muted. You can listen, but cannot speak or share.':''
+  note.textContent=restricted||paused||(shown?(shown.call.audioOnly?'Audio only in ':'Live in ')+shown.name+' · Only people in that channel can join the stream.':'One screen or audio share across all five channels. Only your channel receives it.')
+  note.classList.toggle('warning',!!(restricted||paused))
  }
  function open(chat=false){
   if(!live)return
@@ -151,7 +162,7 @@ export function mountCommunity({me,people,keys,user,phone,config,profile,verify,
  }
  function validPeer(g,id,call){
   const u=user(id)
-  return !!(u&&id!==me.id&&!u.changed&&!u.revoked&&!u.directOnly&&g?.call?.self&&g.call.call===call&&
+  return !!(u&&id!==me.id&&!u.changed&&!u.revoked&&!u.directOnly&&!u.blocked&&!u.unavailable&&g?.call?.self&&g.call.call===call&&
     g.call.participants.includes(id)&&g.call.participants.includes(me.id)&&keys.pin(u))
  }
  function signal(to,g,call,body){
@@ -184,6 +195,7 @@ export function mountCommunity({me,people,keys,user,phone,config,profile,verify,
   room:id=>rooms.get(id),event,signal,open,close,bar,draw,status,
   selected:()=>selected,unread:()=>unread,
   lobbyEvent:e=>lobby.event(e),
+  policyChanged:()=>lobby.policyChanged(),
   resized(){if(selected)open(!$('#home').classList.contains('list-mode'))},
   online(){draw();lobby.reconnect()},
   offline(){for(const g of rooms.values()){g.call=null;g.activeMembers=g.members=[]}draw()},

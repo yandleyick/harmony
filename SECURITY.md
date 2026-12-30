@@ -19,13 +19,14 @@ Harmony Desktop stores the server names, addresses and current selection in a lo
 | Search | The unlocked tab searches decrypted history locally. A server can observe requests for history. |
 | Account keys | The client generates a long-lived key pair. It stores a password-encrypted key backup on the server. Sign-in uses a separate derivation and a server-side bcrypt verifier. |
 
-The client uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) and Web Crypto. The two password derivations use PBKDF2-HMAC-SHA256 with 600,000 iterations and separate salts. See [key handling](https://github.com/yandleyick/harmony/blob/v1.2.0/web/privacy.js), [group messages](https://github.com/yandleyick/harmony/blob/v1.2.0/web/group-messages.js) and [lobby messages](https://github.com/yandleyick/harmony/blob/v1.2.0/web/community-messages.js).
+The client uses [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) and Web Crypto. The two password derivations use PBKDF2-HMAC-SHA256 with 600,000 iterations and separate salts. See [key handling](https://github.com/yandleyick/harmony/blob/v1.3.0/web/privacy.js), [group messages](https://github.com/yandleyick/harmony/blob/v1.3.0/web/group-messages.js) and [lobby messages](https://github.com/yandleyick/harmony/blob/v1.3.0/web/community-messages.js).
 
 ## Where trust is required
 
 - **The operator supplies the client.** A compromised server could change the JavaScript delivered to browsers, installed web apps and the WebView2 client. An unlocked device or a browser extension can also access plaintext.
 - **Verify the first key.** Your browser remembers the first public key it sees for a contact. Compare safety numbers over an independent trusted channel, especially on new devices or after clearing site data. A later mismatch blocks messages and calls.
 - **Stored messages lack forward secrecy.** There is no message ratchet. A compromised account key can expose previous conversations. Recipients can save or forward anything they receive.
+- **Shared messages remain shared.** Blocking a person hides their posts from you. They still receive your posts in common groups and the lobby. Moderation and blocking state is stored on the server. Banning cannot erase copies or revoke keys that were already delivered. See [moderation and blocking](docs/0.4.md).
 - **Metadata remains visible.** Operators can observe addresses, account identifiers, display names, public keys, invitation relationships, conversation participants, room rosters, the presenter, timing and encrypted sizes. Members see the directory, presence and shared voice rosters according to their access.
 - **Direct calls can reveal IP addresses to other participants.** The [internet configuration](deploy/README.md) sets relay-only transport. The relay can see endpoints and traffic volumes. Revoking an account does not recall saved copies. Issued relay credentials can remain valid for up to 12 hours.
 - **Optional storage is a separate trust decision.** Drive can see folder names, object IDs, encrypted sizes, timing and ciphertext digests. It is disabled by default. Database backups require separate protection and matching media originals.

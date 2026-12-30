@@ -11,7 +11,7 @@ On an invitation-only server, open the **full invitation link** from someone you
 If the private server’s sign-in screen is already open, choose **Use an invite** and paste your link. If Harmony says the link belongs to a different server, confirm the address with the sender. Installing the app from a different address opens a separate community.
 
 - To install the web app, choose **Install app** before signing in, **Settings → Install Harmony**, or your browser’s install menu. The app needs a connection.
-- On Windows, the [optional desktop app](../windows/README.md) opens the server it was built for. Check the address in its title bar.
+- On Windows, the [optional desktop app](../windows/README.md) can switch communities. Choose **Add server**, paste the server address or full invite, then choose **Save & open**. Use **Servers** to return to a saved community.
 - Keep the app open and unlocked to receive calls. **Settings → Lock Harmony** clears the active key from that page. Lock or close each open tab or app window separately. Unlock again after a refresh.
 
 ## Invite someone
@@ -50,15 +50,21 @@ Select **Voice 1** through **Voice 5** to join without ringing anyone. Each room
 
 One person can share a screen across all five channels. Only their channel can watch. Each private group call has its own presenter slot. Stop sharing to hand over.
 
+## Moderation and blocking
+
+Use **Settings → Manage members** to manage voice permissions and bans as an administrator. Choose **Block** on a profile to stop direct contact. Blocked members can still read your posts in shared chats. [See all effects and reversal steps](0.4.md).
+
 ## Calls and screen sound
 
 1. Use the phone button in a DM or **Join call** in a group. Grant microphone access when you want to speak. A purple outline indicates voice activity.
 2. Choose the monitor button. Select a tab, window or display. For music, choose the playing tab and enable **Share tab audio** if the picker offers it. A whole-screen capture may include notifications and other voices.
 3. Mute the microphone without muting the share. Listeners can adjust the shared sound separately. Stop the share when finished.
 
-The app requests up to 1920 × 1080 at 60 fps one-to-one or 30 fps in a group or voice room. Shared sound targets 48 kHz stereo Opus at 192 kb/s per listener. Actual results depend on the source, browser, network and hardware. A mono source stays mono. Each viewer needs a separate stream from the presenter.
+The app requests up to 1920 × 1080 at 60 fps one-to-one or 30 fps in a group or voice room. Shared sound targets 48 kHz stereo Opus at up to 256 kb/s per listener. Actual results depend on the source, browser, network and hardware. A mono source stays mono. Each viewer needs a separate stream from the presenter.
 
-**RNNoise** is optional. Toggle it in **Settings** or beside mute. **Active** means the microphone filter is running on your device. **Fallback** means the call continues with the regular microphone. The filter leaves shared sound alone. The Windows app also has **Settings → Call animations** and **Ctrl+Shift+N** for the noise filter.
+For sound without a picture, choose **Share audio only** and select a player tab with tab audio enabled. See [supported sources and restrictions](0.4.md#audio).
+
+**RNNoise** is optional. Choose Standard, Strong or Maximum suppression in Settings. Stronger levels can quiet soft speech. Toggle it in **Settings** or beside mute. **Active** means the microphone filter is running on your device. **Fallback** means the call continues with the regular microphone. The filter leaves shared sound alone. The Windows app also has **Settings → Call animations** and **Ctrl+Shift+N** for the noise filter.
 
 ## Profile media
 

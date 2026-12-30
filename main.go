@@ -22,7 +22,7 @@ import (
 //go:embed web
 var assets embed.FS
 
-const version = "1.2.0"
+const version = "1.3.0"
 
 type configuration struct {
 	addr, dir, origin, region   string
@@ -324,6 +324,8 @@ func (s *server) handler() http.Handler {
 	route("POST /api/invites", true, s.invite)
 	route("DELETE /api/invites/{id}", true, s.cancelInvite)
 	route("DELETE /api/users/{id}", true, s.revoke)
+	route("POST /api/moderate", true, s.moderate)
+	route("POST /api/block", true, s.block)
 	route("GET /api/me", true, s.me)
 	route("POST /api/groups", true, s.createGroup)
 	route("GET /api/profile/{id}", true, s.getProfile)

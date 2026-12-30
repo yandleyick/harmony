@@ -19,19 +19,24 @@ func validVoiceChannel(name string) bool {
 // authenticated socket. Reconnecting does not re-enable screen or mic access.
 type voiceRoom struct {
 	group, call, region, initiator, presenter string
+	audioOnly                                 bool
 	started                                   int64
 	members                                   []string
 	peers                                     map[string]*client
 	sessions                                  map[string]string
+	serverMuted                               []string
+	unavailable                               map[string][]string
 }
 type wireSignal struct {
-	Type   string `json:"type"`
-	To     string `json:"to"`
-	Group  string `json:"group"`
-	Call   string `json:"call"`
-	Action string `json:"action"`
-	Region string `json:"region"`
-	Data   struct {
+	Type        string `json:"type"`
+	To          string `json:"to"`
+	Group       string `json:"group"`
+	Call        string `json:"call"`
+	Action      string `json:"action"`
+	Region      string `json:"region"`
+	VoicePolicy int    `json:"voicePolicy"`
+	AudioOnly   bool   `json:"audioOnly,omitempty"`
+	Data        struct {
 		Box string `json:"box"`
 	} `json:"data"`
 }
@@ -45,19 +50,27 @@ type roomState struct {
 	Initiator    string            `json:"initiator"`
 	StartedAt    int64             `json:"startedAt"`
 	Presenter    string            `json:"presenter"`
+	AudioOnly    bool              `json:"audioOnly,omitempty"`
 	Participants []string          `json:"participants"`
 	Sessions     map[string]string `json:"sessions"`
 	Self         bool              `json:"self"`
+	ServerMuted  []string          `json:"serverMuted,omitempty"`
+	Unavailable  []string          `json:"unavailable,omitempty"`
 }
 
 // All methods below that inspect rooms hold hub.mu while picking the recipient
 // and enqueuing its state. Queue writes never wait on a network operation.
 func (v *voiceRoom) send(c *client, action, reason string) {
 	if c.ctx.Err() == nil {
-		c.enqueue(v.encode(v.peers[c.user.ID] == c, action, reason))
+		self := v.peers[c.user.ID] == c
+		var unavailable []string
+		if self || !validVoiceChannel(v.group) {
+			unavailable = v.unavailable[c.user.ID]
+		}
+		c.enqueue(v.encode(self, action, reason, unavailable))
 	}
 }
-func (v *voiceRoom) encode(self bool, action, reason string) []byte {
+func (v *voiceRoom) encode(self bool, action, reason string, unavailable []string) []byte {
 	state := roomState{Type: "group-call", Action: action, Error: reason, Group: v.group,
 		Participants: []string{}, Sessions: map[string]string{}}
 	if len(v.peers) > 0 {
@@ -66,7 +79,10 @@ func (v *voiceRoom) encode(self bool, action, reason string) []byte {
 		state.Initiator = v.initiator
 		state.StartedAt = v.started
 		state.Presenter = v.presenter
+		state.AudioOnly = v.audioOnly
 		state.Self = self
+		state.ServerMuted = v.serverMuted
+		state.Unavailable = unavailable
 		if !validVoiceChannel(v.group) || state.Self {
 			state.Sessions = v.sessions
 		}
@@ -94,15 +110,76 @@ func (h *hub) sharedRoom(v *voiceRoom) bool {
 	return true
 }
 
+// Build the policy from authenticated IDs, never the peer's encrypted state.
+// The roster is at most four people; each user sees only their own exclusions.
+func (h *hub) voicePolicyLocked(v *voiceRoom) {
+	v.serverMuted = nil
+	v.unavailable = nil
+	channel := validVoiceChannel(v.group)
+	for i, uid := range v.members {
+		if channel && h.voiceRestrictions[uid].Muted {
+			v.serverMuted = append(v.serverMuted, uid)
+		}
+		for _, other := range v.members[:i] {
+			if !h.contactBlocked(uid, other) {
+				continue
+			}
+			if v.unavailable == nil {
+				v.unavailable = make(map[string][]string)
+			}
+			v.unavailable[uid] = append(v.unavailable[uid], other)
+			v.unavailable[other] = append(v.unavailable[other], uid)
+		}
+	}
+}
+
+// Called under hub.mu when a durable moderation change takes effect. A
+// deafened account loses channel membership and cannot receive new signals.
+// A muted one keeps listening but loses the presenter slot immediately.
+func (h *hub) applyVoicePolicyLocked(uid string) {
+	v := h.voiceByUser[uid]
+	if v == nil || !validVoiceChannel(v.group) {
+		return
+	}
+	rule := h.voiceRestrictions[uid]
+	if rule.Deafened {
+		h.leaveVoiceLocked(v.peers[uid])
+		return
+	}
+	if rule.Muted && v.presenter == uid {
+		v.presenter, v.audioOnly = "", false
+	}
+	h.broadcastRoomLocked(v, "policy")
+}
+
+// Do not broadcast a personal block to a channel. Update both sides of the
+// pair so they immediately close their connection, even in an existing group.
+func (h *hub) applyVoiceBlockLocked(a, b string) {
+	for _, v := range h.rooms {
+		if !slices.Contains(v.members, a) || !slices.Contains(v.members, b) || !h.sharedRoom(v) {
+			continue
+		}
+		h.voicePolicyLocked(v)
+		for _, uid := range []string{a, b} {
+			for c := range h.clients[uid] {
+				if !validVoiceChannel(v.group) || v.peers[uid] == c {
+					v.send(c, "policy", "")
+				}
+			}
+		}
+	}
+}
+
 func (h *hub) broadcastRoomLocked(v *voiceRoom, action string) {
 	if !h.sharedRoom(v) {
 		return
 	}
+	h.voicePolicyLocked(v)
 	if validVoiceChannel(v.group) {
 		// Only participants receive the join nonces. Community members
 		// can observe the roster and current presenter. Reuse immutable
 		// messages so the broadcast does not encode JSON for every tab.
-		observers := v.encode(false, action, "")
+		observers := v.encode(false, action, "", nil)
 		var peers []byte
 		for uid, tabs := range h.clients {
 			if h.directOnly(uid) {
@@ -113,8 +190,12 @@ func (h *hub) broadcastRoomLocked(v *voiceRoom, action string) {
 					continue
 				}
 				if v.peers[c.user.ID] == c {
+					if len(v.unavailable[uid]) != 0 {
+						v.send(c, action, "")
+						continue
+					}
 					if peers == nil {
-						peers = v.encode(true, action, "")
+						peers = v.encode(true, action, "", nil)
 					}
 					c.enqueue(peers)
 				} else {
@@ -137,7 +218,7 @@ func (h *hub) leaveVoiceLocked(c *client) {
 		return
 	}
 	if v.presenter == uid {
-		v.presenter = ""
+		v.presenter, v.audioOnly = "", false
 	}
 	delete(v.peers, uid)
 	delete(v.sessions, uid)
@@ -164,6 +245,8 @@ func (h *hub) revokeVoiceLocked(uid string) {
 		v.members = slices.DeleteFunc(v.members, func(s string) bool { return s == uid })
 		if p := v.peers[uid]; p != nil {
 			h.leaveVoiceLocked(p)
+		} else {
+			h.voicePolicyLocked(v)
 		}
 		if len(v.members) < 2 {
 			for _, p := range v.peers {
@@ -234,6 +317,16 @@ func (s *server) voiceControl(c *client, cmd wireSignal) {
 		return
 	}
 	if cmd.Action == "join" {
+		// An older client would play a muted speaker or retain an existing
+		// blocked connection. Require a refresh before negotiating a mesh.
+		if cmd.VoicePolicy != 1 {
+			v.send(c, "error", "Refresh Harmony before joining voice.")
+			return
+		}
+		if channel && h.voiceRestrictions[uid].Deafened {
+			v.send(c, "error", "A server admin has deafened you. Voice channels are unavailable.")
+			return
+		}
 		if old := h.voiceByUser[uid]; old != nil {
 			if old == v && v.peers[uid] == c {
 				v.send(c, "state", "")
@@ -300,6 +393,10 @@ func (s *server) voiceControl(c *client, cmd wireSignal) {
 	switch cmd.Action {
 	case "share":
 		if channel {
+			if rule := h.voiceRestrictions[uid]; rule.Muted || rule.Deafened {
+				v.send(c, "error", "You cannot share while server muted or deafened.")
+				return
+			}
 			for name, room := range h.rooms {
 				if room != v && validVoiceChannel(name) && room.presenter != "" && h.sharedRoom(room) {
 					v.send(c, "error", "Someone is already sharing in another voice channel.")
@@ -308,20 +405,21 @@ func (s *server) voiceControl(c *client, cmd wireSignal) {
 			}
 		}
 		if v.presenter != "" && v.presenter != uid {
-			v.send(c, "error", "Someone is already sharing a screen.")
+			v.send(c, "error", "Someone is already sharing.")
 			return
 		}
 		if v.presenter == uid {
 			v.send(c, "state", "")
 			return
 		}
-		v.presenter = uid
+		// Audio-only and screen sharing occupy the same exclusive slot.
+		v.presenter, v.audioOnly = uid, cmd.AudioOnly
 	case "release":
 		if v.presenter != uid {
 			v.send(c, "state", "")
 			return
 		}
-		v.presenter = ""
+		v.presenter, v.audioOnly = "", false
 	}
 	h.broadcastRoomLocked(v, cmd.Action)
 }
@@ -335,7 +433,7 @@ func (h *hub) voiceSignal(c *client, cmd wireSignal) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	v := h.rooms[cmd.Group]
-	if v == nil || v.call != cmd.Call || v.peers[c.user.ID] != c || c.ctx.Err() != nil || !h.sharedRoom(v) {
+	if v == nil || v.call != cmd.Call || v.peers[c.user.ID] != c || c.ctx.Err() != nil || !h.sharedRoom(v) || h.contactBlocked(c.user.ID, cmd.To) {
 		return
 	}
 	recipient := v.peers[cmd.To]

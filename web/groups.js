@@ -9,7 +9,7 @@ export function groupIcon(g,user,me,size){
 export function groupPicker({me,people,created,invite}){
  if(me.directOnly)return
  const selected=new Set()
- const eligible=u=>u&&!u.revoked&&!u.directOnly
+ const eligible=u=>u&&!u.revoked&&!u.directOnly&&!u.unavailable&&!u.blocked
  const list=Array.from(people.values()).filter(eligible).sort((a,b)=>a.name.localeCompare(b.name))
  dialog('New group DM',`<div id="group-picker">
   <div class="group-summary"><p>Choose two or three people.</p><span id="chosen-count" aria-live="polite">1 / 4</span></div>
@@ -76,7 +76,7 @@ export function roster(g,{me,user,open,verify}){
    <div class="roster-heading">${groupIcon(g,user,me,58)}<div><h3 dir="auto">${esc(g.name)}</h3><small>${g.archived?'Archived':g.activeMembers.length+' members'} · End-to-end encrypted</small></div></div>
    <div class="choices">${members.map(u=>`<div class="member-row">
     <button data-profile="${u.id}" title="Open profile">${avatar(u.id===me.id?{...u,online:true}:u,37)}<span class="summary">
-     <b dir="auto">${esc(u.name)}${u.id===me.id?' (you)':''}</b><small>${u.revoked?'Access removed':u.changed?'Key changed':g.call?.participants.includes(u.id)?'In the call':u.online||u.id===me.id?'Online':'Offline'}</small>
+     <b dir="auto">${esc(u.name)}${u.id===me.id?' (you)':''}</b><small>${u.revoked?'Access removed':u.blocked?'Blocked':u.changed?'Key changed':g.call?.participants.includes(u.id)?'In the call':u.online||u.id===me.id?'Online':'Offline'}</small>
     </span></button>
     ${u.id!==me.id&&!u.revoked?`<button class="verify-one" data-verify="${u.id}" aria-label="Verify ${esc(u.name)}">${icon('shield-check',16)} Verify</button>`:''}
    </div>`).join('')}</div>

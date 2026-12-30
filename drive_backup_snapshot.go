@@ -35,7 +35,19 @@ const backupVersion = "harmony-snapshot-v1"
 // Give public snapshots a distinct header so those readers reject them.
 const publicBackupVersion = "harmony-snapshot-v2"
 
+// Pre-0.4 readers must reject a restore rather than silently dropping bans,
+// voice restrictions, blocks, or the audience of a post sent during a ban.
+const policyBackupVersion = "harmony-snapshot-v3"
+
 var errBackupPending = errors.New("backup waiting for published files to finish synchronization")
+
+func validBackupBlock(tx *bolt.Tx, key string) bool {
+	if len(key) != 64 || key[:32] == key[32:] || !validID(key[:32]) || !validID(key[32:]) {
+		return false
+	}
+	people := tx.Bucket([]byte(accounts))
+	return people.Get([]byte(key[:32])) != nil && people.Get([]byte(key[32:])) != nil
+}
 
 func backupReaders(tx *bolt.Tx, key string) ([]string, error) {
 	if validGroupID(key) {
@@ -122,13 +134,13 @@ func (s *server) writeBackup(ctx context.Context, tx *bolt.Tx, out io.Writer) er
 		}
 		return enc.Encode(row)
 	}
-	header := backupRecord{Kind: backupVersion, Key: salt, DriveRoot: root}
+	header := backupRecord{Kind: policyBackupVersion, Key: salt, DriveRoot: root}
 	if settings.Get([]byte(enrollmentKey)) != nil {
 		book, err := readInviteBook(tx)
 		if err != nil || book.owner == "" {
 			return backupInvalid
 		}
-		header.Kind, header.Enrollment = publicBackupVersion, book.enrollment
+		header.Enrollment = book.enrollment
 	}
 	if err := emit(header); err != nil {
 		return err
@@ -139,6 +151,14 @@ func (s *server) writeBackup(ctx context.Context, tx *bolt.Tx, out io.Writer) er
 		}); err != nil {
 			return err
 		}
+	}
+	if err := tx.Bucket([]byte(blocks)).ForEach(func(k, v []byte) error {
+		if len(v) != 1 || v[0] != 1 || !validBackupBlock(tx, string(k)) {
+			return backupInvalid
+		}
+		return emit(backupRecord{Kind: "block", Key: string(k)})
+	}); err != nil {
+		return err
 	}
 	if err := tx.Bucket([]byte(profiles)).ForEach(func(k, v []byte) error {
 		var p mediaProfile
@@ -208,7 +228,7 @@ func (s *server) writeBackup(ctx context.Context, tx *bolt.Tx, out io.Writer) er
 				if err != nil {
 					return err
 				}
-				if media.File.File != *m.File {
+				if media.File.File != *m.File || media.File.Audience != m.Audience {
 					return backupInvalid
 				}
 				row.Links = []backupLink{media}

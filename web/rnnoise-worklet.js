@@ -23,6 +23,7 @@ class HarmonyDenoiser extends AudioWorkletProcessor {
     this.ptr = library.malloc(n * 4);
     if (!this.ptr) throw new Error('RNNoise memory unavailable');
     this.frame = new Float32Array(library.memory.buffer, this.ptr, n);
+    this.strength = options.processorOptions.strength || 'standard';
     this.reset(muted);
     this.port.onmessage = ({data}) => {
       if (data === 'stop') {
@@ -30,6 +31,8 @@ class HarmonyDenoiser extends AudioWorkletProcessor {
         library.free(this.ptr);
         this.stopped = true;
         this.port.close();
+      } else if (['standard','strong','maximum'].includes(data?.strength)) {
+        this.strength = data.strength;
       } else if (data === 'mute' || data === 'unmute') {
         this.reset(data === 'mute');
       }
@@ -42,8 +45,32 @@ class HarmonyDenoiser extends AudioWorkletProcessor {
     this.muted = muted;
     this.frame.fill(0);
     this.index = 0;
+    this.gain = 1;
+    this.hold = 0;
     this.denoiser = muted ? 0 : this.lib.rnnoise_create(0);
     if (!muted && !this.denoiser) throw new Error('RNNoise could not start');
+  }
+  // RNNoise returns a per-frame voice probability with the denoised PCM.
+  // Apply a gentle downward expander only when confidence stays low. Fast
+  // reopening, hang time and ramps protect consonants without a second model
+  // or lookahead buffer. The default remains the unmodified RNNoise output.
+  expand(probability) {
+    if (this.strength === 'standard' && this.gain === 1) { this.hold = 0; return; }
+    const max = this.strength === 'maximum';
+    const speech = this.strength === 'standard' || !Number.isFinite(probability)
+      || probability >= (max ? .70 : .60);
+    if (speech) this.hold = max ? 14 : 18;
+    const floor = max ? .0631 : .2512;
+    const mix = Math.max(0, (probability - (max ? .30 : .20)) / .40);
+    const target = speech || this.hold > 0 ? 1 : floor + (1 - floor) * Math.min(1, mix * mix);
+    if (this.hold > 0) --this.hold;
+    const start = this.gain;
+    const next = this.gain = target >= start ? target : start + (target - start) * (max ? .22 : .16);
+    if (next === 1 && start === 1) return;
+    const ramp = next > start ? 48 : 480;
+    const slope = (next - start) / ramp;
+    for (let k = 0; k < ramp; k++) this.frame[k] *= start + (k + 1) * slope;
+    if (next !== 1) for (let k = ramp; k < 480; k++) this.frame[k] *= next;
   }
   process(inputs, outputs) {
     if (this.stopped) return false;
@@ -55,7 +82,7 @@ class HarmonyDenoiser extends AudioWorkletProcessor {
       output[i] = Math.max(-1, Math.min(1, frame[j] / 32768));
       frame[j++] = Math.max(-32768, Math.min(32767, input[i] * 32768));
       if (j === 480) {
-        this.lib.rnnoise_process_frame(this.denoiser, this.ptr, this.ptr);
+        this.expand(this.lib.rnnoise_process_frame(this.denoiser, this.ptr, this.ptr));
         j = 0;
       }
     }

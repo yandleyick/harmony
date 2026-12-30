@@ -44,6 +44,31 @@ type groupTransfer struct {
 
 func validGroupID(s string) bool { return len(s) == 33 && s[0] == 'g' && validID(s[1:]) }
 
+// A temporary ban can create a gap in a member's group history. Only posts
+// sent to a subset need to remember their audience. The empty value means
+// the original roster, including for older posts made before reversible bans.
+type groupAudience string
+
+func audienceForGroup(tx *bolt.Tx, gid string, recipients []string) groupAudience {
+	key := []byte(strings.Join(recipients, ""))
+	if string(tx.Bucket([]byte(groupSets)).Get(key)) == gid {
+		return ""
+	}
+	return groupAudience(strings.Join(recipients, "."))
+}
+
+func (a groupAudience) excludes(uid string) bool {
+	if a == "" {
+		return false
+	}
+	for member := range strings.SplitSeq(string(a), ".") {
+		if member == uid {
+			return false
+		}
+	}
+	return true
+}
+
 // The permanent roster authenticates old messages. New messages, calls and
 // media uploads address only current members. A nil roster hides the whole
 // group, since even an old message by another member lists every recipient.
@@ -60,7 +85,7 @@ func activeRoster(tx *bolt.Tx, g groupRecord) ([]string, error) {
 		}
 		if a.OwnerOnly {
 			active = nil
-		} else if active != nil && !a.User.Revoked {
+		} else if active != nil && !a.User.Revoked && !a.Banned {
 			active = append(active, uid)
 		}
 	}
@@ -210,6 +235,15 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request, who identit
 		existing := sets.Get(key)
 		g := groupRecord{ID: string(existing), Members: members}
 		if existing == nil {
+			// A third member cannot create a group that circumvents a
+			// block. Keep existing groups and their full encryption roster.
+			for i, uid := range members {
+				for _, other := range members[:i] {
+					if contactBlocked(tx, uid, other) {
+						return problem(403, "These members cannot start a new group together.")
+					}
+				}
+			}
 			g.ID = "g" + id()
 			if err := put(tx, groupRecords, g.ID, g); err != nil {
 				return err

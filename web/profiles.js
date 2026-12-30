@@ -4,7 +4,7 @@ import {urlFor} from './playback.js'
 import {profileStore} from './profile-store.js'
 import {canAutoplay,kind,playMotion,posterURL,slots,still,stopMotion,titles} from './profile-art.js'
 
-export function mountProfiles({me,people,user,keys,select,verify}){
+export function mountProfiles({me,people,user,keys,select,verify,policy}){
  const thumbs=new Map()
  let hover,hoverTimer,activeCard,closed=false
  const store=profileStore({me,people,user,keys,updated})
@@ -98,10 +98,19 @@ export function mountProfiles({me,people,user,keys,select,verify}){
  }
  function showCard(u,record){
   if(!u||closed)return
+  u=user(u.id)
+  if(!u)return
+  if(u.blocked||u.revoked)record={}
   const self=u.id===me.id
+  const role=u.owner?'Server owner':u.admin?'Admin':''
+  const status=u.banned?'Banned':u.revoked?'Access removed':u.blocked?'Blocked':u.online||self?'Online':'Offline'
   const controls=self?`<button id="card-edit" class="primary">${icon('pencil',17)} Edit profile</button>`:
-   `<button id="card-message" class="primary" ${u.revoked?'disabled':''}>${icon('message-circle',17)} Message</button>
+   `<button id="card-message" class="primary" ${u.revoked||u.unavailable||u.blocked?'disabled':''}>${icon('message-circle',17)} Message</button>
     ${ib('card-verify','shield-check','Verify encryption')}`
+  const actions=[
+   policy?.canManage(u)?`<button id="card-moderate">${icon('shield-check',16)} Manage member</button>`:'',
+   policy?.canBlock(u)?`<button id="card-block" class="${u.blocked?'':'red'}">${icon(u.blocked?'user-round-plus':'eye-off',16)} ${u.blocked?'Unblock':'Block'}</button>`:''
+  ].join('')
   function frame(slot){
    const f=record[slot]
    if(!f)return `<div class="profile-${slot} vacant">${slot==='avatar'?avatar(u,96,false):''}</div>`
@@ -112,10 +121,11 @@ export function mountProfiles({me,people,user,keys,select,verify}){
   dialog('Member profile',`<section id="profile-card">
    ${frame('banner')}
    <div class="card-row">${frame('avatar')}
-    <div><h2 dir="auto">${esc(u.name)}</h2><small><i class="status-dot ${u.online||self?'here':''}"></i>${u.revoked?'Access removed':u.online||self?'Online':'Offline'}${u.owner?' · Server owner':''}</small></div>
+    <div><h2 dir="auto">${esc(u.name)}</h2><small><i class="status-dot ${status==='Online'?'here':''}"></i>${status}${role?' · '+role:''}</small></div>
     ${moving?ib('card-motion','play','Play animation'):''}
    </div>
    <div class="card-actions">${controls}</div>
+   ${actions?'<div class="card-policy">'+actions+'</div>':''}
    <div class="card-caption">${icon('lock-keyhole',13)} ${u.directOnly?'Shared only with the owner':'Shared with Harmony members'}</div>
   </section>`,'member-card')
   activeCard=u.id
@@ -142,6 +152,8 @@ export function mountProfiles({me,people,user,keys,select,verify}){
   else{
    $('#card-message').onclick=()=>{modal.close();select(u.id)}
    $('#card-verify').onclick=()=>verify(u)
+   if($('#card-block'))$('#card-block').onclick=()=>policy.block(u.id)
+   if($('#card-moderate'))$('#card-moderate').onclick=()=>policy.manage(u.id)
   }
   cleanupDialog(()=>{activeCard=null;stopMotion(root)})
  }
@@ -150,13 +162,20 @@ export function mountProfiles({me,people,user,keys,select,verify}){
   if(!u)return
   stopHover()
   const prior=store.get(uid)
-  if((prior&&prior.revision===u.profile)||!u.profile||u.revoked)return showCard(u,prior||{})
+  if((prior&&prior.revision===u.profile)||!u.profile||u.revoked||u.blocked)return showCard(u,prior||{})
   dialog('Member profile','<p id="opening-profile">Opening encrypted profile…</p>')
   const marker=$('#opening-profile')
   try{
    const record=await store.load(uid)
    if(marker.isConnected&&modal.open)showCard(u,record)
-  }catch(e){if(marker.isConnected)marker.textContent=e.message}
+  }catch(e){
+   if(marker.isConnected&&modal.open){
+    // Profile media must never be required to block or moderate a member.
+    showCard(u,{})
+    const caption=$('#profile-card .card-caption')
+    if(caption)caption.textContent='Profile media unavailable.'
+   }
+  }
  }
  $('#self').onclick=()=>open(me.id)
  function destroy(){
@@ -165,5 +184,8 @@ export function mountProfiles({me,people,user,keys,select,verify}){
   store.destroy()
   setAvatarImage(()=>'')
  }
- return {...store,edit:beginEdit,open,destroy}
+ function policyChanged(){
+  if(activeCard&&$('#profile-card')&&modal.open)showCard(user(activeCard),store.get(activeCard)||{})
+ }
+ return {...store,edit:beginEdit,open,destroy,policyChanged}
 }

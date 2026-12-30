@@ -377,7 +377,7 @@ func TestPublicBackupRestoreAndRestrictedVisibility(t *testing.T) {
 		t.Fatalf("wrong public installation summary %+v", counts)
 	}
 	for _, edit := range [][2]string{
-		{publicBackupVersion, backupVersion},
+		{policyBackupVersion, backupVersion},
 		{`"enrollment":"paused"`, `"enrollment":"other"`},
 		{`"publicJoin":true`, `"publicJoin":false`},
 		{`"publicJoin":true`, `"publicJoin":true,"invitedBy":"` + owner.uid + `"`},
@@ -387,6 +387,10 @@ func TestPublicBackupRestoreAndRestrictedVisibility(t *testing.T) {
 			t.Fatal("accepted incompatible public membership history")
 		}
 	}
+	// A public v2 snapshot carries the same enrollment state, before blocks.
+	legacy := strings.Replace(snapshot.String(), policyBackupVersion, publicBackupVersion, 1)
+	_, err := restoreInviteSnapshot(t, []byte(legacy))
+	check(t, err)
 	dir, err := restoreInviteSnapshot(t, snapshot.Bytes())
 	check(t, err)
 	f = startFixture(t, configuration{dir: dir})

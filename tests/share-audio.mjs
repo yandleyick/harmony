@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { captureShare, setShareDescription, shareAudioRate, shareDescription } from '../web/share-audio.js';
+import { captureAudioOnly, captureShare, setShareDescription, shareAudioRate, shareDescription } from '../web/share-audio.js';
 import { groupMesh } from '../web/group-rtc.js';
 
 const prefix = [
@@ -8,6 +8,7 @@ const prefix = [
   'a=mid:0', 'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 minptime=10;useinbandfec=1',
   'm=video 9 UDP/TLS/RTP/SAVPF 96', 'a=mid:1', 'a=rtpmap:96 VP8/90000', '',
 ].join('\r\n');
+const voicePrefix=prefix.replace('useinbandfec=1','useinbandfec=1;maxaveragebitrate=96000;maxplaybackrate=48000')
 const sound = [
   'm=audio 9 UDP/TLS/RTP/SAVPF 105 106', 'a=mid:2', 'a=rtpmap:105 opus/48000/2',
   'a=fmtp:105 minptime=10;useinbandfec=1;stereo=0;usedtx=1;MAXAVERAGEBITRATE=96000',
@@ -15,10 +16,10 @@ const sound = [
 ].join('\r\n');
 const original = prefix + sound;
 const expected = original.replace('stereo=0;usedtx=1;MAXAVERAGEBITRATE=96000',
-  'stereo=1;sprop-stereo=1;maxaveragebitrate=192000;usedtx=0');
+  'stereo=1;sprop-stereo=1;maxaveragebitrate=256000;usedtx=0');
 
 test('only screen Opus changes, with dynamic payload IDs, FEC and the microphone intact', () => {
-  assert.equal(shareAudioRate, 192000);
+  assert.equal(shareAudioRate, 256000);
   assert.equal(shareDescription(original), expected);
   assert.equal(shareDescription(expected), expected, 'restart duplicated codec options');
   assert.equal(shareDescription(original.replaceAll('\r', '')), expected.replaceAll('\r', ''));
@@ -46,12 +47,12 @@ test('both roles use stereo where accepted or retry the original offer or answer
       async setLocalDescription(d) { attempts.push(d); if (d !== generated) throw Error('strict SDP'); },
     };
     await setShareDescription(pc, generated);
-    assert.deepEqual(attempts, [{type, sdp: expected}, generated]);
+    assert.deepEqual(attempts, [{type, sdp: expected.replace(prefix,voicePrefix)}, generated]);
     assert.equal(attempts[1], generated);
     attempts.length = 0;
     pc.setLocalDescription = async d => { attempts.push(d); };
     await setShareDescription(pc, generated);
-    assert.deepEqual(attempts, [{type, sdp: expected}]);
+    assert.deepEqual(attempts, [{type, sdp: expected.replace(prefix,voicePrefix)}]);
     pc.setLocalDescription = async () => { pc.signalingState = 'closed'; throw Error('gone'); };
     await assert.rejects(setShareDescription(pc, generated), /gone/);
   }
@@ -64,6 +65,36 @@ function globals(t, values) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
 }
+
+test('sound-only drops the picture and refuses whole-system or ambiguous window audio', async t => {
+  let input;
+  const devices = {async getDisplayMedia(options) {
+    assert.equal(options.systemAudio, 'exclude');
+    assert.equal(options.windowAudio, 'window');
+    return input;
+  }};
+  globals(t, {navigator: {mediaDevices: devices}, MediaStream: class {constructor(tracks) {this.tracks = tracks;}}});
+  for (const [surface, origin, label, accept] of [
+    ['browser', undefined, 'Tab audio', true], ['window', 'window', 'Player', true],
+    ['window', undefined, 'Application audio', true], ['window', undefined, 'Player', false],
+    ['browser', 'monitor', 'Tab audio', false], ['window', 'window', 'System audio', false],
+    ['monitor', 'monitor', 'Audio', false], ['browser', undefined, '', false],
+  ]) {
+    const track = displaySurface => ({readyState: 'live', label, getSettings: () => ({displaySurface}),
+      stop() {this.readyState = 'ended';}});
+    const video = track(surface), audio = track(origin);
+    input = {getAudioTracks: () => label ? [audio] : [], getVideoTracks: () => [video],
+      getTracks: () => [video, ...input.getAudioTracks()]};
+    if (accept) {
+      assert.deepEqual((await captureAudioOnly()).tracks, [audio]);
+      assert.equal(audio.readyState, 'live');
+    } else {
+      await assert.rejects(captureAudioOnly(), /Choose a browser tab/);
+      if (label) assert.equal(audio.readyState, 'ended');
+    }
+    assert.equal(video.readyState, 'ended');
+  }
+});
 
 test('one picker gesture, optional sound, music hint and safe cancellation', async t => {
   const captures = [];
@@ -139,7 +170,7 @@ test('hosted room keeps 60 ms speech independently and isolates a rejected sound
   const offers = events.filter(e => e.kind === 'offer');
   assert.equal(offers.length, 2);
   for (const offer of offers) {
-    assert.match(offer.sdp, /a=fmtp:111 minptime=10;useinbandfec=1;usedtx=1\r\na=ptime:60/);
+    assert.match(offer.sdp, /a=fmtp:111 minptime=10;useinbandfec=1;maxaveragebitrate=96000;maxplaybackrate=48000;usedtx=1\r\na=ptime:60/);
     assert.ok(offer.sdp.endsWith(expected.slice(prefix.length)));
     mesh.receive(offer.id, {kind:'answer',src:offer.dst,dst:offer.src,sdp:expected});
   }
@@ -147,7 +178,7 @@ test('hosted room keeps 60 ms speech independently and isolates a rejected sound
   for (const peer of peers) {
     assert.equal(peer.slots[0].sender.track, mic);
     assert.equal(peer.slots[1].sender.track, video);
-    assert.deepEqual(peer.slots.map(s => s.sender.encoding.maxBitrate), [32000,2400000,192000]);
+    assert.deepEqual(peer.slots.map(s => s.sender.encoding.maxBitrate), [48000,2400000,256000]);
     assert.deepEqual(peer.slots.map(s => s.receiver.jitterBufferTarget), [0,0,null]);
   }
   assert.equal(state('b').sound, false);

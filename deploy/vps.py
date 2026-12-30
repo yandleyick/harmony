@@ -22,7 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-TAG = "v1.2.0"
+TAG = "v1.3.0"
 ARCHIVE = f"https://codeload.github.com/yandleyick/harmony/zip/refs/tags/{TAG}"
 TARGET = Path("/opt/harmony")
 APT = Path("/etc/apt")

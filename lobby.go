@@ -58,6 +58,9 @@ func (h *hub) deliverLobby(m lobbyPost) {
 				continue
 			}
 			if data == nil {
+				if len(h.blockEdges) != 0 && h.blockEdges[uid+m.From] {
+					break
+				}
 				data, _ = json.Marshal(struct {
 					Type string    `json:"type"`
 					Post lobbyView `json:"post"`
@@ -92,7 +95,7 @@ func checkLobbyRoster(tx *bolt.Tx, keys map[string]string) error {
 		if a.User.ID != string(k) {
 			return stale
 		}
-		if a.User.Revoked || a.OwnerOnly {
+		if a.User.Revoked || a.Banned || a.OwnerOnly {
 			return nil
 		}
 		if keys[string(k)] == "" {
@@ -196,7 +199,7 @@ func (s *server) lobbyHistory(w http.ResponseWriter, r *http.Request, who identi
 				continue
 			}
 			if _, ok := visible[m.From]; !ok {
-				visible[m.From] = sharedAccount(tx, m.From)
+				visible[m.From] = sharedAccount(tx, m.From) && !hasBlock(tx, who.UID, m.From)
 			}
 			if !visible[m.From] {
 				continue
@@ -233,7 +236,7 @@ func (s *server) deleteLobby(w http.ResponseWriter, r *http.Request, who identit
 		}
 		// Old posts may still carry envelopes for now-private members.
 		for uid := range m.Keys {
-			if sharedAccount(tx, uid) {
+			if sharedAccount(tx, uid) && !hasBlock(tx, uid, m.From) {
 				recipients = append(recipients, uid)
 			}
 		}

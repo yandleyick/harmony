@@ -1,5 +1,5 @@
 import { manageMicrophone } from './noise.js';
-import { captureShare } from './share-audio.js';
+import { captureAudioOnly, captureShare } from './share-audio.js';
 import { voiceTrack, forgetSpeaker } from './speaking.js';
 import { $, api, avatar, esc, ib, icon, incomingCall, notice, tone } from './ui.js';
 import { groupMesh } from './group-rtc.js';
@@ -8,8 +8,9 @@ import { refreshSpeakers } from './speaking.js';
 import { callRoutes } from './calls.js';
 
 const stop = stream => stream?.getTracks().forEach(track => track.stop());
+const soundOnly = stream => !!stream && stream.getVideoTracks().length === 0;
 const valid = id => typeof id === 'string' && /^[0-9a-f]{32}$/.test(id);
-const muted = c => !c.mic || c.micMuted || c.deafened;
+const muted = c => !c.mic || c.micMuted || c.deafened || c.serverMuted;
 
 export function mountGroupCalls({ config, user, select, connected, region, command, signal, busy, update, directory = () => api('me') }) {
   const me = config.me.id;
@@ -19,6 +20,17 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
   let active = null, destroyed = false;
 
   const publicChannel = id => !!user(id)?.channel;
+  // A room snapshot can arrive before the directory refresh, and vice
+  // versa. Both must allow contact before this pair can exchange media.
+  function unavailable(room, id) {
+    const u = user(id);
+    return !!(u?.unavailable || u?.blocked || room?.unavailable?.includes(id));
+  }
+  function syncMesh(c) {
+    const excluded = c.room.participants.filter(id => id !== me && unavailable(c.room, id));
+    c.excluded = new Set(excluded);
+    c.mesh.sync({ ...c.room, unavailable: excluded });
+  }
   function otherShare(c) {
     if (!c || !publicChannel(c.id)) return '';
     for (const [id,room] of rooms) {
@@ -45,7 +57,8 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
   }
 
   function send(c, action) {
-    return active === c && command(c.id, action, c.room?.call || '', c.room?.region || routes.select(region()));
+    return active === c && command(c.id, action, c.room?.call || '', c.room?.region || routes.select(region()),
+      action === 'share' && soundOnly(c.pending));
   }
 
   function leave(c, message, tell = true) {
@@ -83,8 +96,8 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
   }
 
   async function microphone(c) {
-    if (active !== c || !c.session || c.asking) return;
-    c.asking = true;
+    if (active !== c || !c.session || c.asking || c.serverMuted) return;
+    const request = c.asking = {};
     display(c);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -92,7 +105,7 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
           noiseSuppression: true, autoGainControl: true, latency: { ideal: 0.01 } },
         video: false,
       });
-      if (active !== c) { stop(stream); return; }
+      if (active !== c || c.asking !== request || c.serverMuted) { stop(stream); return; }
       const mic = c.mic = stream.getAudioTracks()[0];
       c.input = manageMicrophone(mic, muted(c), track => {
         if (active !== c) return;
@@ -105,10 +118,12 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
         notice('Microphone disconnected. Unmute to try again.');
       });
     } catch {
-      if (active === c) notice('No microphone access. You can listen and unmute to try again.');
+      if (active === c && c.asking === request) notice('No microphone access. You can listen and unmute to try again.');
     } finally {
-      c.asking = false;
-      media(c);
+      if (c.asking === request) {
+        c.asking = false;
+        media(c);
+      }
     }
   }
 
@@ -130,6 +145,11 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
 
   function grant(c) {
     if (!c.pending || c.room.presenter !== me) return;
+    if (soundOnly(c.pending) !== !!c.room.audioOnly) {
+      release(c);
+      notice('The sharing mode changed. Start sharing again.');
+      return;
+    }
     clearTimeout(c.grantTimer);
     stop(c.screen);
     c.screen = c.pending;
@@ -141,25 +161,26 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     c.grantTimer = setTimeout(() => {
       if (active !== c || !c.pending) return;
       release(c);
-      notice('The screen share request timed out.');
+      notice('The sharing request timed out.');
     }, 12000);
     if (!send(c, 'share')) {
       discardShare(c);
       display(c);
-      notice('Could not request screen sharing.');
+      notice('Could not start sharing.');
     }
   }
 
   // Open the picker in the gesture that requested it, including when
   // starting a call. Keep the track private until the room grants it.
-  async function chooseScreen(c) {
-    if (active !== c || c.picking || c.pending) return false;
-    if (otherShare(c)) { notice('A screen is already live in ' + otherShare(c) + '.'); return false; }
-    if (c.room?.presenter && c.room.presenter !== me) {
-      notice('Someone is already sharing a screen.');
+  async function chooseScreen(c, audioOnly = false) {
+    if (active !== c || c.picking || c.pending || c.serverMuted) return false;
+    if ((audioOnly && !c.session) || (c.screen && soundOnly(c.screen) !== audioOnly)) return false;
+    if (otherShare(c)) { notice('Someone is already sharing in ' + otherShare(c) + '.'); return false; }
+    if (c.room?.presenter && (c.room.presenter !== me || !c.screen)) {
+      notice('Someone is already sharing.');
       return false;
     }
-    if (!navigator.mediaDevices?.getDisplayMedia) {
+    if (!audioOnly && !navigator.mediaDevices?.getDisplayMedia) {
       notice('This browser cannot share a screen.');
       return false;
     }
@@ -167,23 +188,24 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     c.picking = true;
     display(c);
     try {
-      const stream = await captureShare(30);
-      const track = stream.getVideoTracks()[0];
-      if (active !== c || token !== c.pick || track?.readyState !== 'live') {
+      const stream = await (audioOnly ? captureAudioOnly() : captureShare(30));
+      const track = audioOnly ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
+      if (active !== c || token !== c.pick || track?.readyState !== 'live' ||
+          (audioOnly && (!soundOnly(stream) || stream.getAudioTracks().length !== 1))) {
         stop(stream);
         return false;
       }
       if (otherShare(c) || (c.room?.presenter && c.room.presenter !== me)) {
         stop(stream);
-        notice('Someone is already sharing a screen.');
+        notice('Someone is already sharing.');
         return false;
       }
-      if ('contentHint' in track) track.contentHint = 'detail';
+      if (!audioOnly && 'contentHint' in track) track.contentHint = 'detail';
       track.onended = () => {
         if (stream === c.pending || stream === c.screen) release(c);
       };
       const sound = stream.getAudioTracks()[0];
-      if (sound) sound.onended = () => { if (stream === c.screen) media(c); };
+      if (!audioOnly && sound) sound.onended = () => { if (stream === c.screen) media(c); };
       c.pending = stream;
       if (c.session && c.room.presenter === me) {
         grant(c);
@@ -191,8 +213,8 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       } else if (c.session) requestGrant(c);
       return true;
     } catch (error) {
-      if (active === c && !['AbortError','NotAllowedError'].includes(error.name)) {
-        notice('Could not share this screen. Try another window or tab.');
+      if (active === c && token === c.pick && !['AbortError','NotAllowedError'].includes(error.name)) {
+        notice(audioOnly ? error.message || 'Could not share audio.' : 'Could not share this screen. Try another window or tab.');
       }
       return false;
     } finally {
@@ -204,6 +226,7 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
   function begin(id, room, phase) {
     const c = active = {
       id, room, phase, pick: 0, volume: 1, mini: false, micMuted: false, deafened: false,
+      serverMuted: publicChannel(id) && !!config.me.serverMuted, excluded: new Set(),
       screen: null, pending: null, mic: null, controls: '', members: '',
     };
     setup(c);
@@ -233,6 +256,7 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     const switching = active && active.id !== id && publicChannel(id) && publicChannel(active.id);
     if (busy() || (active && active.id !== id && !switching)) return notice('Leave the current call first.');
     if (!trusted(user(id))) return notice('Check the group members and safety numbers before joining.');
+    if (publicChannel(id) && config.me.serverDeafened) return notice('A server admin has deafened you. Voice channels are unavailable.');
     const current = rooms.get(id);
     if (!(current ? routes.incoming(current.region) : routes.select(region()))) {
       return notice('This call relay is currently unavailable.');
@@ -272,6 +296,21 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       return;
     }
     c.room = room;
+    const wasMuted = c.serverMuted;
+    c.serverMuted = publicChannel(c.id) && !!room.serverMuted?.includes(me);
+    if (c.serverMuted && (first || !wasMuted)) {
+      // Cancel in-flight device prompts as well as live capture. Removing
+      // the restriction never grants permission to reopen a microphone.
+      c.asking = false;
+      c.micMuted = true;
+      c.input?.stop();
+      c.input = c.mic = null;
+      forgetSpeaker(me);
+      discardShare(c);
+      notice('Server muted. You can listen, but cannot speak or share.');
+    } else if (!first && !c.serverMuted && wasMuted) {
+      notice('Server mute lifted. Unmute when you are ready to speak.');
+    }
     if (first) {
       clearTimeout(c.deadline);
       c.session = room.sessions[me];
@@ -295,9 +334,9 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       else if (!c.screen) send(c, 'release');
     } else if (c.screen || (c.pending && (room.presenter || room.error))) {
       discardShare(c);
-      if (first && room.presenter) notice('Someone is already sharing a screen.');
+      if (first && room.presenter) notice('Someone is already sharing.');
     }
-    c.mesh.sync(room);
+    syncMesh(c);
     if (first) {
       if (c.pending) requestGrant(c);
       microphone(c);
@@ -335,6 +374,10 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
         (e.presenter && !e.participants.includes(e.presenter)) || (e.self && !e.participants.includes(me))) return;
     if (selected !== e.region) e = { ...e, region: selected };
     remember(id, e);
+    if (!g.channel && unavailable(e, e.initiator) && c?.phase === 'incoming') {
+      leave(c, '', false);
+      return;
+    }
     if (c && active === c) {
       if (c.room?.call && c.room.call !== e.call) { leave(c, 'This call has ended.', false); return; }
       if (e.self) {
@@ -345,7 +388,7 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       c.room = e;
       display(c);
     } else if (!e.error && !g.channel && !active && !busy() && !e.self && e.action === 'join' &&
-        previous?.call !== e.call && e.initiator !== me && !e.participants.includes(me)) {
+        previous?.call !== e.call && e.initiator !== me && !unavailable(e, e.initiator) && !e.participants.includes(me)) {
       begin(id, e, 'incoming');
     }
   }
@@ -354,6 +397,10 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     const c = active;
     if (!c) return;
     const g = user(c.id);
+    if (c.phase === 'incoming' && unavailable(c.room, c.room.initiator)) {
+      leave(c, '', false);
+      return;
+    }
     if (!trusted(g)) {
       remember(c.id, null);
       leave(c, 'Group access or a safety number changed.');
@@ -365,6 +412,10 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       const pruned = { ...c.room, participants, presenter };
       joined(c, pruned);
       remember(c.id, pruned);
+    } else if (c.session && c.room.participants.some(id =>
+      id !== me && c.excluded.has(id) !== unavailable(c.room, id))) {
+      syncMesh(c);
+      display(c);
     }
   }
 
@@ -441,19 +492,23 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       const p = c.mesh.peers.get(uid);
       const u = user(uid);
       const live = self || p?.status === 'Connected';
-      const presenting = c.room.presenter === uid;
-      const silent = self ? muted(c) : p?.muted;
+      const excluded = c.excluded.has(uid);
+      const silenced = publicChannel(c.id) && c.room.serverMuted?.includes(uid);
+      const presenting = !excluded && c.room.presenter === uid;
+      const silent = self ? muted(c) : silenced || p?.muted;
       const deaf = self ? c.deafened : p?.deafened;
-      const detail = self ? (c.asking ? 'Mic access…' : deaf ? 'Deafened' : silent ? 'Muted' : 'Connected') :
+      const detail = excluded ? (u.blocked ? 'Blocked' : 'Unavailable') : silenced ? 'Server muted' :
+        self ? (c.asking ? 'Mic access…' : deaf ? 'Deafened' : silent ? 'Muted' : 'Connected') :
         live && p.rtt != null ? p.rtt + ' ms RTT' : p?.status || 'Connecting';
       const badge = deaf ? 'headphone-off' : silent ? 'mic-off' : '';
-      layout.push([uid, u.name, live, presenting, badge]);
+      layout.push([uid, u.name, live, presenting, !!c.room.audioOnly, badge]);
       details.push(detail);
       return '<div data-uid="' + esc(uid) + '" data-speaker="' + esc(uid) + '" class="gc-member' + (live ? ' connected' : '') +
         (presenting ? ' presenting' : '') + '">' + avatar(u, 31, false) +
         '<span class="summary"><b dir="auto">' + esc(self ? 'You' : u.name) +
         '</b><small><i></i><span>' + esc(detail) + '</span></small></span>' +
-        (presenting ? '<span class="gc-cast" title="Sharing screen">' + icon('monitor', 15) + '</span>' : '') +
+        (presenting ? '<span class="gc-cast" title="' + (c.room.audioOnly ? 'Sharing audio only' : 'Sharing screen') +
+          '">' + icon(c.room.audioOnly ? 'volume-2' : 'monitor', 15) + '</span>' : '') +
         (badge ? '<span class="gc-muted" title="' + (deaf ? 'Deafened' : 'Muted') + '">' + icon(badge, 15) + '</span>' : '') + '</div>';
     }).join('');
     if (c.members === html) return;
@@ -481,11 +536,15 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     if (active !== c) return;
     const presenter = c.room?.presenter;
     const remote = c.mesh?.peers.get(presenter);
-    const picture = presenter === me ? c.screen : remote?.video;
+    const audioOnly = !!(c.room?.audioOnly && (presenter === me ? c.screen : remote));
+    const picture = c.room?.audioOnly ? null : presenter === me ? c.screen : remote?.video;
     if (!picture) c.mini = false;
     if ((!picture || c.mini) && document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
-    $('#screen').hidden = !picture || c.mini;
+    $('#screen').hidden = !audioOnly && (!picture || c.mini);
+    $('#screen').classList.toggle('audio-only', audioOnly);
+    $('#full').hidden = audioOnly;
     const video = $('#picture');
+    video.hidden = audioOnly;
     // A minimized window or collapsed preview doesn't need a compositor.
     // The live track is still owned by the call, not this display element.
     const preview = c.mini || document.hidden ? null : picture || null;
@@ -498,7 +557,8 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     const peers = [...(c.mesh?.peers.values() || [])];
     const stats = remote || peers.find(p => p.height);
     const height = video.videoHeight || stats?.height;
-    label($('#displayinfo'), (remote ? user(remote.id).name : 'Your screen') +
+    label($('#displayinfo'), audioOnly ? (remote ? 'Audio only · ' + user(remote.id).name : 'Sharing audio only') :
+      (remote ? user(remote.id).name : 'Your screen') +
       (height ? ' · ' + height + 'p' : '') + (stats?.fps && innerWidth > 480 ? ' · ' + Math.round(stats.fps) + ' fps' : ''));
     $('#volume').hidden = !remote?.hasSound;
     label($('#who'), user(c.id)?.name || 'Group call');
@@ -518,8 +578,8 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
     duration(c);
     members(c);
 
-    const key = JSON.stringify([c.phase, muted(c), c.deafened, c.asking, c.picking, !!c.pending,
-      !!c.screen, !!picture, presenter, c.mini, otherShare(c)]);
+    const key = JSON.stringify([c.phase, muted(c), c.serverMuted, c.deafened, !!c.asking, c.picking, !!c.pending,
+      !!c.screen, !!picture, audioOnly, presenter, c.mini, otherShare(c)]);
     if (key === c.controls) return;
     c.controls = key;
     stage.setAttribute('data-call-phase', c.phase);
@@ -531,30 +591,40 @@ export function mountGroupCalls({ config, user, select, connected, region, comma
       $('#decline').onclick = () => leave(c, '', false);
       return;
     }
+    const sendingAudio = audioOnly && presenter === me;
+    const occupied = otherShare(c) ? 'Someone is sharing in ' + otherShare(c) : presenter ? 'Someone is sharing' : '';
+    const shareLock = c.serverMuted ? 'Sharing disabled while server muted' : occupied;
     box.innerHTML = (c.session ?
-      ib('mic', muted(c) ? 'mic-off' : 'mic', muted(c) ? 'Unmute microphone' : 'Mute microphone', muted(c) ? 'off' : '') +
+      ib('mic', muted(c) ? 'mic-off' : 'mic', c.serverMuted ? 'Server muted' : muted(c) ? 'Unmute microphone' : 'Mute microphone', muted(c) ? 'off' : '') +
       noiseControl('call') +
       ib('deafen', c.deafened ? 'headphone-off' : 'headphones', c.deafened ? 'Undeafen' : 'Deafen', c.deafened ? 'off' : '') +
-      ib('share', c.screen ? 'monitor-off' : 'monitor-up', c.screen ? 'Stop sharing' : otherShare(c) ? 'A screen is live in ' + otherShare(c) : presenter ? 'Someone is sharing' : 'Share screen', c.screen ? 'selected' : '') +
-      (c.screen ? ib('switch','refresh-cw','Switch screen') : '') +
+      ib('share', c.screen ? 'monitor-off' : 'monitor-up', sendingAudio ? 'Stop sharing audio' :
+        c.screen ? 'Stop sharing' : shareLock || 'Share screen', c.screen ? 'selected' : '') +
+      (!c.screen ? ib('share-audio-only', 'volume-2', shareLock || 'Share audio only') :
+        ib('switch','refresh-cw',sendingAudio ? 'Switch audio source' : 'Switch screen')) +
       (picture ? ib('shrink', c.mini ? 'maximize-2' : 'minimize-2', c.mini ? 'Show screen' : 'Hide screen') : '') : '') +
       ib('end','phone-off',c.session ? 'Leave call' : 'Cancel call','danger');
     $('#end').onclick = () => leave(c);
     if (!c.session) return;
     wireNoiseControl('call');
-    $('#mic').disabled = !!c.asking;
+    $('#mic').disabled = c.serverMuted || !!c.asking;
     $('#mic').onclick = () => {
+      if (c.serverMuted) return;
       c.micMuted = !muted(c);
       c.deafened = false;
       if (!c.mic) microphone(c);
       else media(c);
     };
     $('#deafen').onclick = () => { c.deafened = !c.deafened; media(c); };
-    $('#share').disabled = !!(otherShare(c) || c.pending || (!c.screen && c.picking) || (presenter && presenter !== me));
+    $('#share').disabled = !c.screen && !!(shareLock || c.pending || c.picking);
     $('#share').onclick = () => c.screen ? release(c) : chooseScreen(c);
-    if (c.screen) {
+    if (!c.screen) {
+      const audioButton = $('#share-audio-only');
+      audioButton.disabled = $('#share').disabled;
+      audioButton.onclick = () => chooseScreen(c, true);
+    } else {
       $('#switch').disabled = !!c.picking;
-      $('#switch').onclick = () => chooseScreen(c);
+      $('#switch').onclick = () => chooseScreen(c, sendingAudio);
     }
     if (picture) $('#shrink').onclick = () => { c.mini = !c.mini; display(c); };
   }

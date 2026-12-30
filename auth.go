@@ -19,16 +19,24 @@ import (
 )
 
 type user struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Owner      bool   `json:"owner"`
-	Online     bool   `json:"online"`
-	PublicKey  string `json:"publicKey"`
-	Revoked    bool   `json:"revoked"`
-	Profile    string `json:"profile"`
-	DirectOnly bool   `json:"directOnly,omitempty"` // View only, projected before delivery to an authorized peer.
+	Admin          bool   `json:"admin,omitempty"`
+	ServerMuted    bool   `json:"serverMuted,omitempty"`
+	ServerDeafened bool   `json:"serverDeafened,omitempty"`
+	Banned         bool   `json:"banned,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Owner          bool   `json:"owner"`
+	Online         bool   `json:"online"`
+	PublicKey      string `json:"publicKey"`
+	Revoked        bool   `json:"revoked"`
+	Profile        string `json:"profile"`
+	DirectOnly     bool   `json:"directOnly,omitempty"` // View only, projected before delivery to an authorized peer.
 }
 type account struct {
+	Admin      bool `json:"admin,omitempty"`
+	Banned     bool `json:"banned,omitempty"`
+	Muted      bool `json:"muted,omitempty"`
+	Deafened   bool `json:"deafened,omitempty"`
 	User       user
 	Hash       []byte
 	Backup     string
@@ -110,7 +118,7 @@ func activeAccount(tx *bolt.Tx, uid string) error {
 	if err != nil {
 		return err
 	}
-	if a.User.Revoked {
+	if a.User.Revoked || a.Banned {
 		return unauthenticated
 	}
 	return nil
@@ -383,7 +391,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ identity) error
 		}
 		var err error
 		a, err = get[account](tx, accounts, string(uid))
-		if a.User.Revoked {
+		if a.User.Revoked || a.Banned {
 			a.Hash = s.dummyHash
 		}
 		return err
@@ -391,7 +399,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request, _ identity) error
 	if err != nil {
 		return err
 	}
-	if bcrypt.CompareHashAndPassword(a.Hash, []byte(c.Password)) != nil || a.User.ID == "" || a.User.Revoked {
+	if bcrypt.CompareHashAndPassword(a.Hash, []byte(c.Password)) != nil || a.User.ID == "" || a.User.Revoked || a.Banned {
 		return problem(401, "Incorrect name or password.")
 	}
 	value := token()
@@ -434,6 +442,8 @@ func iceServers(uid string, urls []string, secret string) []iceServer {
 }
 
 type member struct {
+	Blocked     bool `json:"blocked"`
+	Unavailable bool `json:"unavailable"`
 	user
 	Last   *message `json:"last,omitempty"`
 	Unread int      `json:"unread"`
@@ -464,7 +474,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, who identity) error 
 			return err
 		}
 		viewer, err := get[account](tx, accounts, who.UID)
-		if err != nil || viewer.User.Revoked {
+		if err != nil || viewer.User.Revoked || viewer.Banned {
 			return unauthenticated
 		}
 		if viewer.User.Owner {
@@ -478,7 +488,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, who identity) error 
 			if err := json.Unmarshal(v, &a); err != nil {
 				return err
 			}
-			u := a.User
+			u := a.project(viewer.isAdmin())
 			if !pairAllowed(viewer.User.ID, viewer.User.Owner, viewer.OwnerOnly, u.ID, u.Owner, a.OwnerOnly) {
 				return nil
 			}
@@ -493,7 +503,12 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, who identity) error 
 			if err != nil {
 				return err
 			}
-			users = append(users, member{user: u, Last: state.Last, Unread: state.Unread})
+			blocked := hasBlock(tx, who.UID, u.ID)
+			unavailable := blocked || hasBlock(tx, u.ID, who.UID)
+			if unavailable {
+				state.Unread = 0
+			}
+			users = append(users, member{user: u, Last: state.Last, Unread: state.Unread, Blocked: blocked, Unavailable: unavailable})
 			return nil
 		})
 	})

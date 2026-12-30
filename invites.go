@@ -34,7 +34,8 @@ type issuedInvites struct {
 }
 
 type inviteMember struct {
-	User struct {
+	Banned bool
+	User   struct {
 		ID             string
 		Owner, Revoked bool
 	}
@@ -147,7 +148,7 @@ func readInviteBook(tx *bolt.Tx) (*inviteBook, error) {
 func (b *inviteBook) limit(uid string) int {
 	m := b.members[uid]
 	switch {
-	case b.enrollment != "" || m == nil || m.User.Revoked || m.OwnerOnly:
+	case b.enrollment != "" || m == nil || m.User.Revoked || m.Banned || m.OwnerOnly:
 		return 0
 	case m.User.Owner:
 		return ownerInviteLimit

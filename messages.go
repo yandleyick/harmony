@@ -17,12 +17,13 @@ type attachment struct {
 	Type string `json:"type"`
 }
 type message struct {
-	ID   string      `json:"id"`
-	From string      `json:"from"`
-	To   string      `json:"to"`
-	Text string      `json:"text"`
-	At   int64       `json:"at"`
-	File *attachment `json:"file,omitempty"`
+	ID       string        `json:"id"`
+	From     string        `json:"from"`
+	To       string        `json:"to"`
+	Text     string        `json:"text"`
+	At       int64         `json:"at"`
+	File     *attachment   `json:"file,omitempty"`
+	Audience groupAudience `json:"audience,omitempty"`
 }
 
 type summary struct {
@@ -59,6 +60,9 @@ func checkDestination(tx *bolt.Tx, uid, peer string) error {
 			return problem(403, "This member has been removed.")
 		}
 		return err
+	}
+	if contactBlocked(tx, uid, peer) {
+		return problem(403, "Direct contact is unavailable.")
 	}
 	return nil
 }
@@ -99,6 +103,40 @@ func conversationPeer(uid, from, to string) string {
 	return from
 }
 
+// Share the original encrypted roster with the group but hide incoming
+// messages from authors this reader blocked. Old direct exchanges remain
+// readable and deletable even after either participant stops new contact.
+func hiddenGroupPost(tx *bolt.Tx, reader string, m *message) bool {
+	return validGroupID(m.To) && (m.Audience.excludes(reader) || reader != m.From && hasBlock(tx, reader, m.From))
+}
+
+// For deletion, stop at the first visible post. When changing a block,
+// also recount visible unread messages only as far back as the read cursor.
+func visibleTail(tx *bolt.Tx, b *bolt.Bucket, reader string, after *string) (*message, int, error) {
+	var last *message
+	unread := 0
+	c := b.Cursor()
+	for k, raw := c.Last(); k != nil; k, raw = c.Prev() {
+		if last != nil && (after == nil || string(k) <= *after) {
+			break
+		}
+		var m message
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return nil, 0, err
+		}
+		if hiddenGroupPost(tx, reader, &m) {
+			continue
+		}
+		if last == nil {
+			last = &m
+		}
+		if after != nil && m.From != reader && m.ID > *after {
+			unread++
+		}
+	}
+	return last, unread, nil
+}
+
 func (s *server) history(w http.ResponseWriter, r *http.Request, who identity) error {
 	q := r.URL.Query()
 	peer, before := q.Get("peer"), q.Get("before")
@@ -129,7 +167,9 @@ func (s *server) history(w http.ResponseWriter, r *http.Request, who identity) e
 			if err := json.Unmarshal(v, &m); err != nil {
 				return err
 			}
-			result = append(result, m)
+			if !hiddenGroupPost(tx, who.UID, &m) {
+				result = append(result, m)
+			}
 		}
 		return nil
 	})
@@ -184,6 +224,8 @@ func (s *server) publish(who identity, m *message, uploaded fileEntry, envelopes
 	s.events.Lock()
 	defer s.events.Unlock()
 	var recipients []string
+	var visible [4]string
+	notified := visible[:0]
 	err := s.updateAs(who, func(tx *bolt.Tx) error {
 		var err error
 		recipients, err = conversationMembers(tx, m.From, m.To, true)
@@ -191,8 +233,12 @@ func (s *server) publish(who identity, m *message, uploaded fileEntry, envelopes
 			return err
 		}
 		// Check the exact recipient set again in the committing transaction.
-		if validGroupID(m.To) && !slices.Equal(envelopes, recipients) {
-			return problem(409, "The group changed. Refresh before sending.")
+		if validGroupID(m.To) {
+			if !slices.Equal(envelopes, recipients) {
+				return problem(409, "The group changed. Refresh before sending.")
+			}
+			m.Audience = audienceForGroup(tx, m.To, recipients)
+			uploaded.Audience = m.Audience
 		}
 		b, err := tx.Bucket([]byte(conversations)).CreateBucketIfNotExists(conversationKey(m.From, m.To))
 		if err != nil {
@@ -231,6 +277,10 @@ func (s *server) publish(who identity, m *message, uploaded fileEntry, envelopes
 			return err
 		}
 		for _, uid := range recipients {
+			if hiddenGroupPost(tx, uid, m) {
+				continue
+			}
+			notified = append(notified, uid)
 			peer := conversationPeer(uid, m.From, m.To)
 			state, err := loadSummary(tx, uid, peer)
 			if err != nil {
@@ -247,7 +297,7 @@ func (s *server) publish(who identity, m *message, uploaded fileEntry, envelopes
 		return nil
 	})
 	if err == nil {
-		s.hub.deliver(map[string]any{"type": "message", "message": m}, recipients...)
+		s.hub.deliver(map[string]any{"type": "message", "message": m}, notified...)
 		if m.File != nil && validGroupID(m.To) {
 			s.announceTransfer(m.To, "", recipients)
 		}
@@ -281,12 +331,25 @@ func (s *server) readThrough(who identity, peer, cursor string) error {
 			return err
 		}
 		b := tx.Bucket([]byte(conversations)).Bucket(conversationKey(uid, peer))
-		if b == nil || b.Get([]byte(cursor)) == nil {
+		if b == nil {
+			return missing
+		}
+		raw := b.Get([]byte(cursor))
+		if raw == nil {
 			return missing
 		}
 		state, err := loadSummary(tx, uid, peer)
 		if err != nil {
 			return err
+		}
+		if validGroupID(peer) && (state.Last == nil || state.Last.ID != cursor) {
+			var m message
+			if err := json.Unmarshal(raw, &m); err != nil {
+				return err
+			}
+			if hiddenGroupPost(tx, uid, &m) {
+				return missing
+			}
 		}
 		if cursor <= state.Read {
 			return nil
@@ -309,7 +372,7 @@ func (s *server) readThrough(who identity, peer, cursor string) error {
 				if err := json.Unmarshal(v, &m); err != nil {
 					return err
 				}
-				if m.From != uid && state.Unread > 0 {
+				if m.From != uid && state.Unread > 0 && !hiddenGroupPost(tx, uid, &m) {
 					state.Unread--
 				}
 			}

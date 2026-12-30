@@ -68,7 +68,7 @@ func profileResponse(tx *bolt.Tx, p mediaProfile, owner, reader string) (profile
 				if err := json.Unmarshal(v, &a); err != nil {
 					return err
 				}
-				if !a.User.Revoked {
+				if !a.User.Revoked && !a.Banned {
 					absent = append(absent, string(k))
 				}
 				return nil
@@ -102,7 +102,7 @@ func (s *server) getProfile(w http.ResponseWriter, r *http.Request, who identity
 		if err != nil {
 			return err
 		}
-		if a.User.Revoked {
+		if a.User.Revoked || a.Banned {
 			return missing
 		}
 		p, err := loadProfile(tx, owner)
@@ -224,7 +224,7 @@ func profileAccount(tx *bolt.Tx, who identity) (account, error) {
 	if err != nil {
 		return account{}, err
 	}
-	if a.User.Revoked {
+	if a.User.Revoked || a.Banned {
 		return account{}, unauthenticated
 	}
 	return a, nil

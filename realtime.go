@@ -20,12 +20,14 @@ type client struct {
 	out        chan []byte
 }
 type hub struct {
-	mu          sync.Mutex
-	clients     map[string]map[*client]struct{}
-	rooms       map[string]*voiceRoom
-	voiceByUser map[string]*voiceRoom
-	ownerID     string
-	privateIDs  map[string]bool
+	voiceRestrictions map[string]voiceRestriction
+	blockEdges        map[string]bool
+	mu                sync.Mutex
+	clients           map[string]map[*client]struct{}
+	rooms             map[string]*voiceRoom
+	voiceByUser       map[string]*voiceRoom
+	ownerID           string
+	privateIDs        map[string]bool
 }
 
 func (h *hub) online() map[string]bool {
@@ -112,6 +114,9 @@ func (h *hub) profile(uid, revision string, recipients []string) {
 func (h *hub) broadcastPresence(u user) {
 	u.Online = len(h.clients[u.ID]) > 0
 	u.DirectOnly = h.directOnly(u.ID)
+	p := h.voiceRestrictions[u.ID]
+	u.ServerMuted = p.Muted
+	u.ServerDeafened = p.Deafened
 	data, _ := json.Marshal(map[string]any{"type": "presence", "user": u})
 	for uid, tabs := range h.clients {
 		if uid == u.ID || !h.allowed(u.ID, uid) {
@@ -177,7 +182,7 @@ func (h *hub) revoke(u user) {
 func (h *hub) signal(sender *client, target, box string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if sender.ctx.Err() != nil || !h.allowed(sender.user.ID, target) {
+	if sender.ctx.Err() != nil || !h.allowed(sender.user.ID, target) || h.contactBlocked(sender.user.ID, target) {
 		return
 	}
 	raw, err := json.Marshal(map[string]any{"type": "signal", "from": sender.user.ID, "data": map[string]string{"box": box}})
@@ -223,10 +228,10 @@ func (s *server) socket(w http.ResponseWriter, r *http.Request, who identity) er
 		if err != nil {
 			return err
 		}
-		if a.User.Revoked {
+		if a.User.Revoked || a.Banned {
 			return unauthenticated
 		}
-		c.user = a.User
+		c.user = a.project(false)
 		return nil
 	})
 	if err != nil || len(s.hub.clients[who.UID]) >= 16 {

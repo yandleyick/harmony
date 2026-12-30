@@ -74,3 +74,7 @@ Check for a successful exit and `ready: true` from the first command. Compare `a
 The second command reports invitation totals without printing member names, IDs or links. For a logical restore, expect `owners` to equal 1 and both `pending` and `ownerPending` to equal 0. Check `ownerAccepted`, `ownerRemaining`, `direct`, `secondHop`, `legacy` and `revoked` against the membership at the time of the snapshot.
 
 **Review membership before reconnecting.** Restoring an older snapshot can reinstate removed accounts, older keys and deleted content. It also loses later registrations and invitation use. Restrict access to the owner during review, reapply revocations and verify groups, lobby history, attachments and profiles. Rebuild the service with the intended storage configuration and use the recovered data directory only after a successful restore. Rehearse recovery periodically with a disposable destination.
+
+## Policy data
+
+Server 1.3.0 writes v3 snapshots with roles, moderation settings, contact blocks and group message audiences. Restore with a compatible build. Existing v1 and v2 backups remain readable. See [upgrade guidance](docs/0.4.md).

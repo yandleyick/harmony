@@ -25,6 +25,8 @@ HARMONY_TEST_SERVER=/absolute/path/to/harmony npm test
 | Command | Coverage |
 | --- | --- |
 | `npm test -- setup` | Empty server, owner setup, wrong-server links, signup, removal of the setup file and return to the sign-in form. |
+| `npm test -- moderation` | Role checks, live mute and deafen, blocked direct calls and attachments, filtered group and lobby history, unblocking, bans and restored sign-in on a local server. |
+| `npm test -- audio-only` | Direct and group calls with shared audio, using synthetic media and muted playback. |
 | `npm test -- invites` | Owner batch of 20, one direct member’s invitation and a guest with no invitation rights. Checks explicit creation, one-day expiry timestamps, revocation, one-use links, cancellation, clipboard fallback, mobile controls, live counts across tabs, a last-slot race and locking. |
 | `npm test -- enrollment` | Public signup before owner setup, a separate reserved owner, no public invitation rights, automatic lobby, stale signups, full and paused states, sign-in and mobile fit. |
 | `npm test -- search` | Three pages of encrypted history, Unicode and literal matching, filenames, filters, safe highlights, keyboard and mobile jumps, local-only queries, read receipts, lock, switching conversations, retry and deletion during a delayed response. |

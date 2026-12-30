@@ -19,7 +19,9 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
  $('#thread').before(panel)
  const log=$('#lobby-history'),intro=$('#lobby-intro'),list=$('#lobby-posts'),form=$('#lobby-form'),draft=$('#lobby-draft'),send=$('#lobby-send'),latest=$('#lobby-latest')
  let items=[],gone=false,following=true,unread=0,more=false,serial=0,loading=false,sending=false,ready=false
- const deleted=new Set()
+ const deleted=new Set(),unreadByAuthor=new Map()
+ let first=''
+ const hidden=m=>user(m.from)?.blocked||user(m.from)?.directOnly
  function post(m,prev){
   const u=user(m.from)||{name:'Member',id:m.from}
   const day=!prev||dayKey(m.at)!==dayKey(prev.at)
@@ -45,7 +47,7 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
  }
  function atEnd(){
   if(gone||!visible()||document.hidden||!following)return
-  if(unread){unread=0;notify(0)}
+  if(unread){unread=0;unreadByAuthor.clear();notify(0)}
   latest.hidden=true
  }
  function bottom(){
@@ -59,7 +61,7 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
   if(following)bottom()
  }
  function append(m){
-  if(!m||deleted.has(m.id)||items.some(s=>s.id===m.id))return
+  if(!m||hidden(m)||deleted.has(m.id)||items.some(s=>s.id===m.id))return
   const last=items.at(-1)
   items.push(m)
   if(m.from===me.id)following=true
@@ -67,7 +69,7 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
    items.sort((a,b)=>a.id.localeCompare(b.id))
    draw()
   }else if(items.length>150&&following){
-   items=items.slice(-100);more=true;draw()
+   items=items.slice(-100);first=items[0].id;more=true;draw()
   }else list.insertAdjacentHTML('beforeend',post(m,last))
   if(following)bottom()
   else latest.hidden=false
@@ -86,7 +88,7 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
  async function sync(older=false){
   if(gone||panel.hidden||older&&loading)return
   const seq=++serial
-  const boundary=older?items.at(0)?.id:''
+  const boundary=older?first:''
   loading=true
   if(!ready)intro.textContent='Opening encrypted posts…'
   try{
@@ -95,7 +97,9 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
    if(messages.some(m=>!user(m.from)))await refresh()
    if(gone||seq!==serial)return
    const priorHeight=log.scrollHeight,priorScroll=log.scrollTop
-   const page=messages.filter(m=>!deleted.has(m.id)).map(m=>openLobby(m,user,keys)).filter(Boolean)
+   // Retain the server cursor even when every post in this page is hidden.
+   first=messages.at(0)?.id||''
+   const page=messages.filter(m=>!deleted.has(m.id)&&!hidden(m)).map(m=>openLobby(m,user,keys)).filter(Boolean)
    const kept=older?items:items.filter(m=>m.id>(messages.at(-1)?.id||''))
    items=Array.from(new Map([...page,...kept].map(m=>[m.id,m])).values())
    more=messages.length===50
@@ -158,16 +162,29 @@ export function mountLobby({me,user,members,keys,profile,refresh,visible,notify}
   show(){if(gone)return;panel.hidden=false;if(!loading&&!ready)sync();else if(following)bottom();atEnd()},
   hide(){panel.hidden=true;serial++;loading=ready=false;items=[];list.replaceChildren();intro.replaceChildren();latest.hidden=true;following=true},
   reconnect(){if(!panel.hidden){items=[];list.replaceChildren();ready=false;sync()}},
+  policyChanged(){
+   for(const [id,n] of unreadByAuthor){
+    if(!user(id)?.blocked)continue
+    unreadByAuthor.delete(id)
+    unread-=n
+   }
+   notify(unread)
+   if(!unread)latest.hidden=true
+   if(!panel.hidden){items=[];list.replaceChildren();ready=false;sync()}
+  },
   event(e){
    if(gone)return
    if(e.type==='lobby-deleted')return remove(e.id)
    const entry=e.post
-   if(!entry||deleted.has(entry.id)||user(entry.from)?.directOnly)return
-   if(entry.from!==me.id&&(!visible()||document.hidden||!following)){unread++;notify(unread)}
+   if(!entry||deleted.has(entry.id)||hidden(entry))return
+   if(entry.from!==me.id&&(!visible()||document.hidden||!following)){
+    unreadByAuthor.set(entry.from,(unreadByAuthor.get(entry.from)||0)+1)
+    unread++;notify(unread)
+   }
    if(panel.hidden)return
    if(!user(entry.from)){refresh().then(()=>{if(!gone&&user(entry.from)&&!panel.hidden)append(openLobby(entry,user,keys))});return}
    append(openLobby(entry,user,keys))
   },
-  destroy(){gone=true;serial++;items=[];deleted.clear();observer.disconnect();document.removeEventListener('visibilitychange',atEnd);draft.value='';panel.remove()}
+  destroy(){gone=true;serial++;items=[];deleted.clear();unreadByAuthor.clear();observer.disconnect();document.removeEventListener('visibilitychange',atEnd);draft.value='';panel.remove()}
  }
 }

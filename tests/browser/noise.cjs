@@ -308,6 +308,21 @@ async function exercise(pages, ownerId, mode) {
   await speaking(pages, ownerId, mode, true)
   await a.click('#noise-call')
   await tracks(a, true)
+  if (mode === 'direct') {
+    await a.click('#settings')
+    await switchState(a, 'active', 'settings')
+    const live = await a.evaluateHandle(() => window.qa.call.pcs[0].getSenders()[0].track)
+    for (const value of ['strong', 'maximum', 'standard']) {
+      await a.selectOption('#noise-strength', value)
+      await a.click('#close')
+      await tracks(a, true)
+      await a.click('#settings')
+      assert.equal(await a.inputValue('#noise-strength'), value)
+      assert.equal(await a.evaluate(old => window.qa.call.pcs[0].getSenders()[0].track === old, live), true)
+    }
+    await live.dispose()
+    await a.click('#close')
+  }
   await a.click('#deafen')
   await tracks(a, true, true)
   await a.click('#deafen')

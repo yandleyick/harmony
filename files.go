@@ -31,8 +31,9 @@ type fileEntry struct {
 	From         string
 	To           string
 	Offset       int64
-	Profile      string `json:",omitempty"`
-	leaseExpires int64  // Read-only snapshot from the separate group lease.
+	Profile      string        `json:",omitempty"`
+	Audience     groupAudience `json:",omitempty"`
+	leaseExpires int64         // Read-only snapshot from the separate group lease.
 }
 type offsetResponse struct {
 	ID     string `json:"id"`
@@ -184,7 +185,7 @@ func uploadVisible(tx *bolt.Tx, entry fileEntry) bool {
 		_, err := groupAccess(tx, entry.From, entry.To, false)
 		return err == nil
 	}
-	return visiblePair(tx, entry.From, entry.To)
+	return visiblePair(tx, entry.From, entry.To) && !contactBlocked(tx, entry.From, entry.To)
 }
 
 func (s *server) ownUpload(uid, id string) (fileEntry, error) {
@@ -479,6 +480,9 @@ func (s *server) download(w http.ResponseWriter, r *http.Request, who identity) 
 		} else if validGroupID(entry.To) {
 			if _, err := groupAccess(tx, who.UID, entry.To, false); err != nil {
 				return err
+			}
+			if entry.Audience.excludes(who.UID) || hasBlock(tx, who.UID, entry.From) {
+				return missing
 			}
 		} else if (entry.From != who.UID && entry.To != who.UID) || !visiblePair(tx, entry.From, entry.To) {
 			return missing

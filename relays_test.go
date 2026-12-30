@@ -80,7 +80,7 @@ func TestPrimaryRelayConfiguration(t *testing.T) {
 	}
 	g := f.chatGroup(t, a, b, c)
 	sockets := f.groupSockets(t, a, b, c)
-	check(t, wsjson.Write(t.Context(), sockets[0], obj{"type": "group-call", "group": g.ID, "action": "join", "region": "Primary"}))
+	check(t, wsjson.Write(t.Context(), sockets[0], obj{"type": "group-call", "group": g.ID, "action": "join", "region": "Primary", "voicePolicy": 1}))
 	if state := readRoomBroadcast(t, sockets, g.ID, "join"); state.Region != "West Coast" {
 		t.Fatal("old client received stale primary label")
 	}
@@ -317,7 +317,7 @@ func TestRelayHealthFallbackAndRecovery(t *testing.T) {
 	probeStatus(200, false)
 	start := func(name string) {
 		t.Helper()
-		check(t, wsjson.Write(t.Context(), sockets[0], obj{"type": "group-call", "group": g.ID, "action": "join", "region": name}))
+		check(t, wsjson.Write(t.Context(), sockets[0], obj{"type": "group-call", "group": g.ID, "action": "join", "region": name, "voicePolicy": 1}))
 	}
 	start("Unknown")
 	readRoom(t, sockets[0], g.ID, "error")

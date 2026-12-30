@@ -1,5 +1,5 @@
 import { manageMicrophone } from './noise.js';
-import { captureShare, shareAudioRate, setShareDescription } from './share-audio.js';
+import { captureShare, captureAudioOnly, microphoneRate, shareAudioRate, setShareDescription } from './share-audio.js';
 import { shareVideo, checkShareCodec } from './share-video.js';
 import { voiceTrack, forgetSpeaker } from './speaking.js';
 // One active call per tab. A tab ID keeps the first answer in control even
@@ -174,7 +174,8 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
     c.remoteSharing = data.sharing === true;
     c.codec?.update(c.remoteSharing);
     c.codec?.receive(data);
-    s.remoteSharingAudio = c.remoteSharing && data.sharingAudio === true;
+    s.remoteSharingAudio = (c.remoteSharing || data.audioOnly === true) && data.sharingAudio === true;
+    s.remoteAudioOnly = !c.remoteSharing && s.remoteSharingAudio;
     s.remoteScreen = c.remoteSharing ? c.remoteVideo || null : null;
     resetSize(c);
     updatePlayback(c);
@@ -191,7 +192,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
 
   function sendState(c) {
     const { muted, deafened, sharing, sharingAudio } = c.state;
-    signal(c, 'state', { muted, deafened, sharing, sharingAudio, ...c.codec?.fields() });
+    signal(c, 'state', { muted, deafened, sharing, sharingAudio, audioOnly: sharingAudio && !sharing, ...c.codec?.fields() });
   }
 
   function mediaTracks(c) {
@@ -218,7 +219,10 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
           c.input = c.mic = null;
         }
         if (i === 1) { stop(c.state.localScreen); c.state.localScreen = null; }
-        if (i === 2) track.stop();
+        if (i === 2) {
+          track.stop();
+          if (!c.state.localScreen?.getVideoTracks().length) c.state.localScreen = null;
+        }
         notify(['Microphone unavailable.', 'Screen sharing unavailable.', 'Screen sound unavailable.'][i]);
         mediaChanged(c);
       }
@@ -234,6 +238,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
     voiceTrack(selfId, c.mic, s.muted);
     s.sharing = !!video;
     s.sharingAudio = !!sound;
+    s.audioOnly = !!sound && !video;
     resetSize(c);
     updatePlayback(c);
     if (c.slots) enqueue(c, () => replaceTracks(c));
@@ -281,7 +286,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
 
   // Keep getDisplayMedia in the original click handler. Switching sources
   // keeps the old share running if the picker is canceled.
-  async function pickScreen(c) {
+  async function pickScreen(c, audioOnly = false) {
     const s = c.state;
     if (s.picking || s.phase === 'incoming') return false;
     const pick = ++c.pick;
@@ -292,22 +297,22 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
         notify('This browser does not support screen sharing.');
         return false;
       }
-      const stream = await captureShare(60);
+      const stream = audioOnly ? await captureAudioOnly() : await captureShare(60);
       const video = stream.getVideoTracks()[0];
-      if (call !== c || c.pick !== pick || video?.readyState !== 'live') {
+      if (call !== c || c.pick !== pick || (audioOnly ? stream.getAudioTracks()[0] : video)?.readyState !== 'live') {
         stop(stream);
         return false;
       }
-      if ('contentHint' in video) video.contentHint = 'detail';
-      video.onended = () => { if (call === c && s.localScreen === stream) stopShare(c); };
+      if (video && 'contentHint' in video) video.contentHint = 'detail';
+      if (video) video.onended = () => { if (call === c && s.localScreen === stream) stopShare(c); };
       const sound = stream.getAudioTracks()[0];
-      if (sound) sound.onended = () => { if (s.localScreen === stream) mediaChanged(c); };
+      if (sound) sound.onended = () => { if (call === c && s.localScreen === stream) audioOnly ? stopShare(c) : mediaChanged(c); };
       stop(s.localScreen);
       s.localScreen = stream;
       return true;
     } catch (error) {
       if (call === c && error.name !== 'NotAllowedError' && error.name !== 'AbortError') {
-        notify('Could not share this screen. Try another window or tab.');
+        notify(audioOnly ? 'Choose a tab with audio on or an app with isolated window audio. Whole-screen audio is excluded.' : 'Could not share this screen. Try another window or tab.');
       }
       return false;
     } finally {
@@ -434,7 +439,7 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
   }
 
   async function tune(c) {
-    const rates = [64000, 10000000, shareAudioRate];
+    const rates = [microphoneRate, 10000000, shareAudioRate];
     await Promise.all(c.slots.map(async ({ sender }, i) => {
       try {
         const p = sender.getParameters();
@@ -620,13 +625,15 @@ export function createCalls({ selfId, routes, relayOnly = false, send, onChange,
       if (call.state.localScreen) stopShare(call);
       else return pickScreen(call);
     },
-    switchShare() { if (call?.state.localScreen) return pickScreen(call); },
+    shareAudioOnly() { if (call && !call.state.localScreen) return pickScreen(call, true); },
+    switchShare() { if (call?.state.localScreen) return pickScreen(call, call.state.audioOnly); },
     setShareVolume(value) {
       if (!Number.isFinite(value)) return;
       shareVolume = Math.min(1, Math.max(0, value));
       if (call) updatePlayback(call);
       publish();
     },
+    peerUnavailable(peerId) { if (call?.peerId === peerId) end(call, null, false); },
     peerOffline(peerId) { if (call?.peerId === peerId) end(call, 'This person is offline.', false); },
     disconnected() { end(call, 'Call ended. Signaling disconnected.', false); },
     destroy() {

@@ -85,7 +85,7 @@ export function profileStore({me,people,user,keys,updated}){
  async function load(uid,force=false){
   if(closed)throw Error('Harmony is locked.')
   const owner=user(uid)
-  if(!trusted(owner)){change(uid,null);return empty()}
+  if(owner?.blocked||!trusted(owner)){change(uid,null);return empty()}
   if(!owner.profile&&!force){change(uid,null);return empty()}
   const prior=cache.get(uid)
   if(!force&&prior?.revision===owner.profile)return prior
@@ -97,7 +97,7 @@ export function profileStore({me,people,user,keys,updated}){
    const response=await api('profile/'+uid)
    if(closed||pending.get(uid)!==request)return cache.get(uid)||empty()
    const current=user(uid)
-   if(!trusted(current)||owner.publicKey!==current.publicKey){change(uid,null);return empty()}
+   if(current?.blocked||!trusted(current)||owner.publicKey!==current.publicKey){change(uid,null);return empty()}
    const rec=readManifest(current,response,keys)
    current.profile=rec.revision
    change(uid,rec)
@@ -134,7 +134,7 @@ export function profileStore({me,people,user,keys,updated}){
  function syncOne(u){
   if(closed||!u)return
   const prev=cache.get(u.id)
-  if(!u.profile||u.revoked||u.changed){
+  if(!u.profile||u.revoked||u.blocked||u.changed){
    pending.delete(u.id);change(u.id,null);return
   }
   if(prev?.revision!==u.profile){

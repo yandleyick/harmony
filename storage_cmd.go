@@ -21,6 +21,7 @@ Use the private link in data/owner-link.txt once to create the owner account.
   --help              Show this help
   invite-status       Summarize invitation slots on a stopped server
   migration-check     Check a stopped database and local originals
+  member-admin        Inspect, grant or remove a moderator role on a stopped server
   member-visibility   Inspect or set owner-only access on a stopped server
   drive-test          Write, verify and delete a test object in configured Drive
   backups             List local encrypted database snapshots
@@ -31,6 +32,9 @@ for internet hosting with HTTPS and authenticated call relaying.
 `
 
 func storageCommand(args []string) error {
+	if len(args) > 0 && args[0] == "member-admin" {
+		return adminCommand(args[1:], os.Stdin, os.Stdout)
+	}
 	if len(args) > 0 && args[0] == "member-visibility" {
 		return visibilityCommand(args[1:], os.Stdin, os.Stdout)
 	}
