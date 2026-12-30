@@ -53,7 +53,9 @@ python3 scripts/release.py --out dist
 
 For one build, use `python3 scripts/release.py --target linux-amd64 --out dist-linux`. On Windows, use `py -3` in place of `python3`. Keep all files under `web/` public because they are embedded in the server. Review the archive contents and notices before publishing. The [Windows desktop client](windows/README.md) has its own version and build. See [desktop checks and packaging](windows/README.md#tests-and-packaging) for the server list, draft protection and Windows ZIP.
 
-To check downloaded archives on Linux, put the checksum file and all six archives together and run `sha256sum -c SHA256SUMS.txt`. To check just one download on Windows, run `Get-FileHash .\harmony-1.3.0-windows-amd64.zip -Algorithm SHA256` and compare the hex digest with the matching line. A matching checksum checks the download against that manifest. It does not establish publisher identity.
+For the published downloads, follow the [release verification guide](verification/v1.3.0/README.md). Local builds produce unsigned executables. Compare local builds against the original source release, since publisher signing changes the Windows ZIP files.
+
+To check downloaded archives on Linux, put the checksum file and all six archives together and run `sha256sum -c SHA256SUMS.txt`. To check just one download on Windows, run `Get-FileHash .\harmony-1.3.0-windows-amd64-signed.zip -Algorithm SHA256` and compare the hex digest with the matching line. A matching checksum checks the download against that manifest. It does not establish publisher identity.
 
 ## Pull requests
 

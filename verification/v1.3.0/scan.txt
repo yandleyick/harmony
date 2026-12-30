@@ -1,0 +1,37 @@
+Harmony 0.4 Beta | Server 1.3.0
+Publisher verification record, 30 December 2026 UTC
+https://yandleyick.com/harmony/#server-downloads
+
+The publisher scanned six final archives and all 198 files extracted from
+them. ClamAV 1.5.5 reported zero detections in 204 files. Daily database
+28226 was built on 30 December 2026 at 06:25 UTC. Scans can miss threats.
+
+All six original packages reproduced byte for byte from the v1.3.0 tag.
+Commit f58ca4c233c9f34eb6cf0ce25f77c5423e69e142
+
+Both Windows server executables have valid Microsoft Artifact Signing
+signatures from Julian McLendon, with Microsoft RFC 3161 timestamps.
+Windows verified the publisher and timestamp chains. The PE digests
+matched the original executables after signing. Other ZIP members matched
+byte for byte. The Linux and macOS archives are unchanged. Apple Developer
+ID signing and notarization are pending.
+
+The publisher verified seven Harmony ECDSA P-256 signatures and their
+DigiCert timestamp chains, one per archive and one for SHA256SUMS.txt.
+Release public key fingerprint (SHA-256 of DER SPKI)
+51119d65f1e568a27ff397e702a79217d6c74cebb35dd133e78e822451cd32bf
+
+Signed archive SHA-256 values
+a6b61fb1931a18486b34f5409d7f18675865b9148551cd5eefd26ecc5a9780a6  harmony-1.3.0-linux-amd64.tar.gz
+222e19d15fa95331b50757175609d94e7c752fc81a9c239500e7d26b32f0d28a  harmony-1.3.0-linux-arm64.tar.gz
+49ff78218185317c8dba2382f00db6b0c87ac8e79b9f2fe12c37db9b28183673  harmony-1.3.0-macos-amd64.tar.gz
+5a0c4b3fd44bff8dea15883a437543a12b14042cffa3106a99d40ba8d56616f8  harmony-1.3.0-macos-arm64.tar.gz
+2bb6ec48c66bc61d382043d43a830635d45582d4c114ccfd78dfaa696c21b1e3  harmony-1.3.0-windows-amd64-signed.zip
+2a4570c87d047899ccfaacb703e12b617fe97dbfbb7f537f07d362cc39af0311  harmony-1.3.0-windows-arm64-signed.zip
+
+SHA256SUMS.txt SHA-256
+04ad60ebc5be0ed69c71c5939bbd148b8c24cf5727c65d6edab89b5c101356c2
+
+Signed Windows executable SHA-256 values
+d5764771ad231c41a8acbd8e8018e179843c3368464e5059f49761fc3f35757e  harmony-server.exe (amd64)
+ce9f95566df98b95965d8e6f41bdaeb047130bdc5378fe2996520f0990b2165e  harmony-server.exe (arm64)

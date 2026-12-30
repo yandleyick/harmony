@@ -7,3 +7,7 @@
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
 *.sh text eol=lf
+verification/**/*.sig binary
+verification/**/*.tsr binary
+verification/**/SHA256SUMS.txt -text
+verification/**/harmony-release-public.pem -text

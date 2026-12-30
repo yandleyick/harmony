@@ -87,7 +87,7 @@ Open signup starts immediately and disables personal invitations. It requires a 
 
 Choose **Invite a friend** to try a second account in a different browser profile on this computer. Press **Ctrl+C** in the terminal to stop. Start from the same folder next time to keep using the same `data` directory.
 
-**The server downloads are unsigned.** Check your archive against `SHA256SUMS.txt` on the release page. If your operating system blocks an unsigned executable, you can [build it from source](#build-from-source).
+**Verify your server download.** All six [server packages](https://yandleyick.com/harmony/#server-downloads) have Harmony signatures and timestamps. Both Windows ZIPs contain a server executable signed by **Julian McLendon** through Microsoft Artifact Signing. Apple Developer ID signing and notarization are pending for macOS. Keep system protections enabled. [Check one download](verification/v1.3.0/README.md) or [build from source](#build-from-source).
 
 The local setup works on one computer. To connect people over the internet, start a separate [cloud installation](#run-harmony-on-a-cloud-server) or follow the [manual Docker instructions](https://github.com/yandleyick/harmony/blob/v1.3.0/deploy/README.md#invite-people-over-the-internet). There is no central account across Harmony servers.
 
