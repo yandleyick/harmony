@@ -2,13 +2,23 @@
 
 **Lightweight chat, calls and screen sharing for small groups.** Join a community from your browser or run your own server. One executable includes the web app. Each host controls its own accounts, keys, invitations and storage.
 
-**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Desktop benchmarks](https://yandleyick.com/harmony/#benchmarks) · [Download for Windows](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.3.0](https://github.com/yandleyick/harmony/releases/tag/v1.3.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
+**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Windows app](windows/README.md) · [Host a server](#run-harmony-on-a-cloud-server) · [Earlier Windows tests](https://yandleyick.com/harmony/#benchmarks) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
 *Inspired by ChrisTitus and Alec Fitzpatrick.*
 
 **New in 0.4 Beta.** Admins can mute, deafen and ban members. Everyone can block a contact. Share only the sound from a tab or supported app window, adjust microphone suppression and use higher Opus bitrate limits. [How these controls work](docs/0.4.md).
 
-### Earlier Windows measurements for 0.2 and 0.3
+## Choose a download
+
+| I want to… | What to open |
+| --- | --- |
+| Join an existing community | Open the community link in a browser, or [join Harmony Main](https://harmony.yandleyick.com/#join) while registration is open. |
+| Switch between communities on Windows | [Harmony Desktop 1.7.1 for Windows x64](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [Check the download](windows/README.md#check-your-download) |
+| Run a community | [Harmony Server 1.3.0 for Linux, Windows or macOS](https://yandleyick.com/harmony/#server-downloads) · [Verify an archive](verification/v1.3.0/README.md) |
+
+**Harmony 0.4 Beta** is the version members see. Server 1.3.0 supplies the interface and call code. If you already use Desktop 1.7.1, keep the launcher. After your host updates the server, finish transfers and calls, save drafts and reopen the community to load 0.4. [Server release notes](https://github.com/yandleyick/harmony/releases/tag/v1.3.0)
+
+## Earlier Windows measurements for 0.2 and 0.3
 
 | What the presenter did | 0.2 CPU | 0.3 CPU | 0.2 private RAM | 0.3 private RAM |
 | --- | ---: | ---: | ---: | ---: |
@@ -21,7 +31,7 @@ Four pairs of calls ran on one Windows 11 PC with a Ryzen 7 9800X3D and RTX 5070
 
 [Results and setup](https://yandleyick.com/harmony/#benchmarks) · [Test report (PDF)](https://yandleyick.com/harmony/active-windows.pdf) · [Measurements and offline checker (ZIP)](https://yandleyick.com/harmony/active-windows.zip)
 
-Harmony 0.4 Beta ships with **server build 1.3.0**. **Windows build 1.7.1** loads the call code from the selected server. After an update, finish calls or transfers, save drafts and reopen the server to load the new version. Existing desktop users can keep their current launcher. Self-hosters need the updated server. [See the release notes](docs/0.4.md).
+The [separate comparison with Discord](https://yandleyick.com/harmony/desktop-comparison.pdf) used Harmony 0.3 with a local viewer and Discord with a remote viewer. The [854 readings](https://yandleyick.com/harmony/desktop-comparison.csv) cover voice calls and screen sharing. Both reports predate 0.4.
 
 ## Join the community
 
@@ -31,7 +41,7 @@ Everyone on Main can see your name and profile. The encrypted lobby includes eve
 
 ## Switch servers on Windows
 
-[Harmony Desktop 1.7.1](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) opens on **Harmony Main** and uses Microsoft Edge WebView2. The [Windows x64 ZIP](https://yandleyick.com/harmony/#signature) on the project site contains the desktop app signed by **Julian McLendon** through Microsoft Artifact Signing. Check the signature after extracting. If Windows warns you, keep protections on and [use the browser](https://harmony.yandleyick.com/).
+[Harmony Desktop 1.7.1](windows/README.md) opens on **Harmony Main** and uses Microsoft Edge WebView2. The [Windows x64 ZIP](https://yandleyick.com/harmony/#signature) on the project site contains the desktop app signed by **Julian McLendon** through Microsoft Artifact Signing. Check the signature after extracting. If Windows warns you, keep protections on and [use the browser](https://harmony.yandleyick.com/).
 
 Check the ZIP against the [published SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt) before extracting it. Open `Harmony.exe`, choose **+ Add server**, paste a trusted Harmony address or invite, check the address, then choose **Save & open**. The bar at the top lets you switch servers. **Servers** shows the full list.
 
@@ -80,7 +90,7 @@ Open signup starts immediately and disables personal invitations. It requires a 
 
 ## Try it on this computer
 
-1. Download the [server archive for your system](https://github.com/yandleyick/harmony/releases/tag/v1.3.0) and extract it to a permanent, private folder. Choose `amd64` for most Intel and AMD computers or `arm64` for Apple silicon and other 64-bit ARM machines.
+1. Download the [server archive for your system](https://yandleyick.com/harmony/#server-downloads). Choose `amd64` for most Intel and AMD computers or `arm64` for Apple silicon and other 64-bit ARM machines. [Verify the archive](verification/v1.3.0/README.md) before extracting it to a permanent, private folder.
 2. Open a terminal in the extracted folder. On Windows PowerShell run `.\harmony-server.exe`. On Linux or macOS run `./harmony`. Leave it running.
 3. Open [127.0.0.1:9394](http://127.0.0.1:9394). Copy the entire link from `data/owner-link.txt` into the setup screen. **Whoever uses it first owns this server.** Harmony removes the file after setup.
 4. Create your account with a unique password of at least 12 characters. Save it securely. There is no password reset that recovers encrypted history.

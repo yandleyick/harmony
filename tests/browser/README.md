@@ -20,7 +20,20 @@ npm test -- --server "C:\builds\harmony-server.exe"
 HARMONY_TEST_SERVER=/absolute/path/to/harmony npm test
 ```
 
+## Check the 0.4 features
+
+With [Server 1.3.0](https://yandleyick.com/harmony/#server-downloads) in the default location, run these from `tests/browser` after installing dependencies.
+
+```sh
+npm test -- moderation
+npm test -- audio-only
+```
+
+The [moderation check](moderation.cjs) follows changes between member accounts. The [audio-only check](audio-only.cjs) uses generated tones to test the audio path. To check whether a particular browser can capture your app’s sound, try the [sharing steps](../../docs/0.4.md#audio) in that browser.
+
 ## Run a single check
+
+The [runner](run.cjs) starts a separate process for each of the 12 checks. Pass one name to isolate a failure. Add `--server` and the absolute path after that name if you keep the executable elsewhere.
 
 | Command | Coverage |
 | --- | --- |

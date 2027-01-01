@@ -2,6 +2,8 @@
 
 Run the [cloud installer](#quick-start-on-a-cloud-server) to invite friends over the internet, [try Harmony on one computer](#try-it-on-one-computer), or [configure the internet deployment manually](#invite-people-over-the-internet). Each installation has its own database, uploads and first owner.
 
+The [guided installer](vps.py) builds **Server 1.3.0** for [Harmony 0.4 Beta](../docs/0.4.md). If your community is already running, start with [backup](#back-up) and [update](#update). For a local test without Docker, use a [standalone server archive](https://yandleyick.com/harmony/#server-downloads) and follow the [local setup](../README.md#try-it-on-this-computer).
+
 ## Quick start on a cloud server
 
 1. **Rent a small Linux virtual server (VPS).** Choose a fresh 64-bit Ubuntu 24.04 LTS or Debian 13 image, x64 or ARM64, with a dedicated, stable public IPv4 address. Pick enough disk for the files your group will share. Check traffic allowances and any extra charges for IPv4, storage and bandwidth. Calls run through this server.
@@ -186,7 +188,7 @@ For the public setup, also run `docker compose pull caddy turn` before recreatin
 
 ## Optional check for contributors
 
-Run `python3 -B deploy/test_vps.py` from the repository root to check the guided installer with offline fixtures. These tests use temporary directories and simulate Linux packages, DNS, Docker, ports and TLS.
+Run `python3 -B deploy/test_vps.py` from the repository root to check the guided installer with [11 offline tests](test_vps.py). The fixtures simulate Linux packages, DNS, Docker, ports and TLS. They check both signup modes, preservation of existing installations and whether the installer withholds the owner link when HTTPS checks fail.
 
 Run the [deployment test](https://github.com/yandleyick/harmony/blob/v1.3.0/deploy/smoke.py) from the repository root on Linux with Python 3.10 or newer and a local Docker engine. No DNS record, `.env` or Python packages are needed. Building images and pulling dependencies require network access on a fresh machine.
 

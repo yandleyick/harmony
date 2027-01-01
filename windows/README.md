@@ -2,13 +2,11 @@
 
 **Desktop build 1.7.1**
 
-[Download the x64 ZIP](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
+[Download the x64 ZIP](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt) · [0.4 release notes](../docs/0.4.md) · [Add a server](#add-your-first-server) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
 
 The current ZIP on the project site contains the launcher signed by **Julian McLendon** through Microsoft Artifact Signing. The earlier GitHub package has a different signature and checksum. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
 
-The launcher loads the selected server’s interface and call code in WebView2. Server 1.3.0 delivers Harmony 0.4 Beta through the same Windows build. [See the new controls](../docs/0.4.md). Finish your call or upload and save drafts before reopening Harmony. The [0.2 and 0.3 comparison](https://yandleyick.com/harmony/active-windows.pdf) measures two-way audio and 1080p sharing with one viewer. The [data and verifier](https://yandleyick.com/harmony/active-windows.zip) let you check the numbers offline.
-
-**Earlier Harmony 0.2 and Discord measurements.** Each three-minute test measured the sending app on the same Windows PC. Harmony used a local test client and Discord had a remote participant. See the [one-page report (PDF)](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live), [call and screen sharing data (CSV)](https://yandleyick.com/harmony/in-call.csv) and [benchmark guide with source code](https://github.com/yandleyick/harmony/tree/desktop-v1.7.1/windows/benchmarks).
+**Already using Desktop 1.7.1?** Keep your launcher. WebView2 loads the interface and call code from the community you open. Once the host upgrades to Server 1.3.0, finish any call or transfer, save drafts and choose **Reconnect**. In a call, look for [Share audio only](../docs/0.4.md#audio).
 
 ## Check your download
 
@@ -18,9 +16,9 @@ In PowerShell, run this command in the folder containing the ZIP. Compare the ha
 (Get-FileHash .\Harmony-Desktop-1.7.1-Windows-x64-Signed.zip -Algorithm SHA256).Hash
 ```
 
-Extract the matching ZIP. Harmony runs as your Windows user on a Windows x64 PC with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Open `Harmony.exe` to load the selected server’s chat and call interface.
+Use the row for `Harmony-Desktop-1.7.1-Windows-x64-Signed.zip` in the checksum list. Extract the matching ZIP. Right-click `Harmony.exe` and choose **Properties → Digital Signatures**. Check for a valid signature from **Julian McLendon**. [View the signed desktop download details](https://yandleyick.com/harmony/#signature).
 
-Before you run the app, right-click the extracted executable and choose **Properties → Digital Signatures**. Check for a valid signature from **Julian McLendon**. [View the signed desktop download details](https://yandleyick.com/harmony/#signature).
+Open `Harmony.exe` as your regular Windows user. The app uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ### Earlier GitHub ZIP only
 
@@ -83,6 +81,16 @@ For a connection check without opening a window, run the following against your 
 The probe requests `/api/setup` without following redirects. Exit code `0` means owner setup is complete, `2` means the response did not confirm completion, and `1` indicates a network or HTTP error.
 
 An open server can accept members before its owner claims the reserved account. A `2` result alone does not tell you whether public enrollment is open.
+
+## Earlier Windows benchmarks
+
+The launcher can load different versions of Harmony, so check the server version for each measurement. These reports predate 0.4.
+
+| Sessions | What was measured |
+| --- | --- |
+| [Harmony 0.3 and Discord](https://yandleyick.com/harmony/#benchmarks) | Voice and 1080p screen sharing on one PC. Harmony used a local viewer and Discord used a remote viewer. [854 readings](https://yandleyick.com/harmony/desktop-comparison.csv) · [Method](https://yandleyick.com/harmony/desktop-comparison.json) |
+| [Harmony 0.2 and 0.3](https://yandleyick.com/harmony/active-windows.pdf) | Four paired trials per activity with generated audio and the same local test setup. [Data and offline verifier](https://yandleyick.com/harmony/active-windows.zip) |
+| [Harmony 0.2 and Discord](https://yandleyick.com/harmony/windows-benchmarks.pdf?v=beta-02-live) | Earlier three-minute sessions. [Call and screen sharing data](https://yandleyick.com/harmony/in-call.csv) · [Process counter source and guide](benchmarks/README.md) |
 
 ## Tests and packaging
 

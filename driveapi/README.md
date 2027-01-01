@@ -14,4 +14,12 @@ The default transport connects directly over HTTPS without environment proxies o
 4. `List` returns direct private blobs from a single folder. `Stat` compares Drive's SHA-256 with the private creation marker. Keep the independently recorded checksum and authenticate decrypted content in the caller. `Get` requires a positive exact range. Keep the context alive while reading and close the stream. A truncated stream returns an error. Retry the remaining range with a fresh call.
 5. `Delete` permanently removes a private marked object by ID. It refuses folders, foreign objects, shared or trashed items and mismatched digests. Drive can also return a 404 when access is lost. The client treats 404 as an absent object for cleanup. `Quota` returns the [account-wide total usage](https://developers.google.com/workspace/drive/api/reference/rest/v3/about) and uses zero for an omitted unlimited quota.
 
-Run `go test ./driveapi` from the Harmony source directory. The tests use local synthetic objects and a loopback server, with no Google account required.
+## Test recovery locally
+
+From the Harmony source directory, run `go test ./driveapi` for the full package. To check the two recovery paths after a dropped response or an expired upload session, run the following with the [Go version used by Harmony](../go.mod).
+
+```sh
+go test ./driveapi -run 'TestUploadResumeLostResponseAndIdempotency|TestRestartExpiredSessionAndVerifyConflict' -count=1 -v
+```
+
+The [upload tests](upload_test.go) use synthetic objects and a loopback server. They require no Google account. The [object tests](objects_test.go) cover exact byte ranges and partial listings. For a server backup or restore, follow the [operator guide](../drive_backup.md).

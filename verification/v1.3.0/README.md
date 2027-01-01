@@ -2,6 +2,16 @@
 
 These files cover the six [Harmony 0.4 Beta server downloads](https://yandleyick.com/harmony/#server-downloads) issued on December 30, 2026. Keep your archive's original name. The two current Windows filenames end in `-signed.zip`. The original Linux and macOS files are unchanged.
 
+## Match the archive to your system
+
+| Server | Intel or AMD x64 | ARM64 |
+| --- | --- | --- |
+| Linux | `harmony-1.3.0-linux-amd64.tar.gz` | `harmony-1.3.0-linux-arm64.tar.gz` |
+| Windows | `harmony-1.3.0-windows-amd64-signed.zip` | `harmony-1.3.0-windows-arm64-signed.zip` |
+| macOS | `harmony-1.3.0-macos-amd64.tar.gz` | `harmony-1.3.0-macos-arm64.tar.gz` |
+
+Use the ARM64 column for Apple silicon. The [signed list](SHA256SUMS.txt) names every archive accepted by [the verifier](verify.mjs). For Harmony Desktop 1.7.1, use the [Windows launcher checks](../../windows/README.md#check-your-download).
+
 ## Verify one download
 
 1. Download the [verification ZIP](https://yandleyick.com/harmony-releases/v1.3.0-signed/Harmony-1.3.0-verification.zip) and extract it. You can also use this folder from [the source repository](https://github.com/yandleyick/harmony/tree/main/verification/v1.3.0).

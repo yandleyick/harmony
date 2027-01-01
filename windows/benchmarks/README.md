@@ -2,6 +2,8 @@
 
 This passive sampler measures two existing Windows process trees on the same clock. It never launches, foregrounds or closes either application. It reads Windows process metadata, memory counters and CPU times. JSON contains aggregate readings and counts by executable basename. The process IDs, parent IDs, creation times, absolute timestamps and paths stay out of the report. The program never requests command lines or reads application data.
 
+[Sampler source](counter.cpp) · [Offline tests](test.cpp) · [Earlier desktop measurements](../README.md#earlier-windows-benchmarks)
+
 ## Build and run
 
 Use an x64 MSVC developer shell with a recent Windows SDK that includes `PROCESS_MEMORY_COUNTERS_EX2`. The offline test checks CPU arithmetic, PID reuse, membership changes and snapshot consistency.
@@ -21,6 +23,20 @@ Supply each application's stable main process ID and executable basename. Use a 
 Use `--samples N` in place of `--seconds N` for exactly N observations including tick zero. The interval defaults to 1,000 milliseconds. An optional `--interval-ms N` accepts 100 through 60,000. The duration must be an integer multiple of the interval and at most 24 hours.
 
 Exit code 0 means the full sample set passed the consistency checks. Exit code 1 indicates invalid arguments or an output error. Exit code 2 indicates a flagged measurement. Require both `complete` and `valid` to be true before reporting results. The program stops early on a lost or replaced root, overlapping roots or failed process enumeration.
+
+## Check the one-minute example
+
+Open the new `pass.json` in PowerShell. With the default interval, the first observation supplies a baseline and the next 60 supply CPU intervals.
+
+~~~powershell
+$run = Get-Content -LiteralPath .\pass.json -Raw | ConvertFrom-Json
+$run | Select-Object complete, valid, requestedSamples, intervalMs, logicalProcessors
+if (-not $run.complete -or -not $run.valid -or $run.samples.Count -ne 61) {
+    throw 'Check the run before using these measurements.'
+}
+~~~
+
+Record the app versions, call participants and capture settings alongside the file. For Harmony, include both the server version and the Windows build. The [0.3 comparison method](https://yandleyick.com/harmony/desktop-comparison.json) explains which sessions used a local viewer.
 
 ## Audit the readings
 
