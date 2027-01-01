@@ -2,7 +2,7 @@
 
 **Desktop build 1.7.1**
 
-[Download the x64 ZIP](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
+[Download the x64 ZIP](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [SHA-256 checksum](https://yandleyick.com/harmony-releases/signed-2026-12-27/SHA256SUMS.txt) · [Release notes](https://github.com/yandleyick/harmony/releases/tag/desktop-v1.7.1) · [Desktop benchmarks](https://yandleyick.com/harmony/#benchmarks) · [Host your own server](../README.md#run-harmony-on-a-cloud-server)
 
 The current ZIP on the project site contains the launcher signed by **Julian McLendon** through Microsoft Artifact Signing. The earlier GitHub package has a different signature and checksum. Keep Windows protections on. If you see a warning, [open Harmony Main in your browser](https://harmony.yandleyick.com/).
 

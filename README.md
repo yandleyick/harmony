@@ -2,7 +2,7 @@
 
 **Lightweight chat, calls and screen sharing for small groups.** Join a community from your browser or run your own server. One executable includes the web app. Each host controls its own accounts, keys, invitations and storage.
 
-**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Desktop benchmarks](https://yandleyick.com/harmony/?via=github-harmony#benchmarks) · [Download for Windows](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.3.0](https://github.com/yandleyick/harmony/releases/tag/v1.3.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
+**[Join Harmony Main](https://harmony.yandleyick.com/#join)** · [Desktop benchmarks](https://yandleyick.com/harmony/#benchmarks) · [Download for Windows](https://yandleyick.com/harmony-releases/signed-2026-12-27/Harmony-Desktop-1.7.1-Windows-x64-Signed.zip) · [Host a server](#run-harmony-on-a-cloud-server) · [Server 1.3.0](https://github.com/yandleyick/harmony/releases/tag/v1.3.0) · [Privacy](SECURITY.md) · [MIT license](LICENSE)
 
 *Inspired by ChrisTitus and Alec Fitzpatrick.*
 
